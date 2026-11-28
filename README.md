@@ -21,7 +21,7 @@ no server, no account, no internet needed to write and run code.
 |---|---|
 | `android/` | Android app (Kotlin, Jetpack Compose, [Chaquopy](https://chaquo.com/chaquopy/)) |
 | `ios/` | iOS app (Swift) |
-| `docs/` | Website and privacy policy (GitHub Pages) |
+| `docs/` | Website texts: privacy policy, short introduction |
 
 ## Building (Android)
 
