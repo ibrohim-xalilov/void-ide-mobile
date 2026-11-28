@@ -10,33 +10,46 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uz.alien.voidide.R
+import uz.alien.voidide.editor.assist.EditSession
 import uz.alien.voidide.editor.theme.EditorTheme
-import uz.alien.voidide.editor.view.CodeView
+import uz.alien.voidide.ui.appViewModel
 import uz.alien.voidide.ui.components.VoidScaffold
 import uz.alien.voidide.ui.theme.VoidTheme
 
-/**
- * The workspace of one project, full screen (no bottom bar). For now the bare code editor on a
- * scratch file, kept only while the screen lives: project files, language help (pairs, smart
- * Enter, suggestions), the console and Run come with the next modules.
- */
+/** The workspace of one project, full screen (no tab bar), with its view model. */
 @Composable
-fun WorkspaceScreen(projectId: String, onBack: () -> Unit) {
+fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
+    val vm = appViewModel { WorkspaceViewModel(it.settings) }
+    val textSize by vm.textSize.collectAsStateWithLifecycle()
+    WorkspaceScreen(
+        title = projectId,
+        session = vm.session,
+        textSizeSp = textSize,
+        onTextSizeChange = vm::changeTextSize,
+        onBack = onBack,
+    )
+}
+
+/** The editor under a top bar; Run is shown but waits for the runner module. */
+@Composable
+fun WorkspaceScreen(
+    title: String,
+    session: EditSession,
+    textSizeSp: Float,
+    onTextSizeChange: (Float) -> Unit,
+    onBack: () -> Unit,
+) {
     // The editor's own palette, its day or night variant with the app
     val dark = VoidTheme.colors.isDark
     val theme = remember(dark) { EditorTheme.resolve(EditorTheme.DEFAULT, systemDark = dark) }
-    var code by rememberSaveable { mutableStateOf(SCRATCH) }
 
     VoidScaffold(
-        title = projectId,
+        title = title,
         onBack = onBack,
         actions = {
             IconButton(onClick = {}, enabled = false) {
@@ -44,14 +57,11 @@ fun WorkspaceScreen(projectId: String, onBack: () -> Unit) {
             }
         },
     ) { padding ->
-        AndroidView(
-            factory = { context ->
-                CodeView(context).apply {
-                    setText(code)
-                    listener = CodeView.Listener { view, textChanged -> if (textChanged) code = view.text }
-                }
-            },
-            update = { view -> if (view.theme != theme) view.theme = theme },
+        CodeEditor(
+            session = session,
+            theme = theme,
+            textSizeSp = textSizeSp,
+            onTextSizeChange = onTextSizeChange,
             modifier = Modifier
                 .padding(padding)
                 .consumeWindowInsets(padding)
@@ -60,15 +70,3 @@ fun WorkspaceScreen(projectId: String, onBack: () -> Unit) {
         )
     }
 }
-
-private val SCRATCH = """
-    |# Scratch file: running comes later.
-    |
-    |def greet(name: str = "world") -> str:
-    |    ""${'"'}Say hello.""${'"'}
-    |    return f"Hello, {name}!"
-    |
-    |
-    |for word in ["Python", "phone", "Void"]:
-    |    print(greet(word))
-    |""".trimMargin()

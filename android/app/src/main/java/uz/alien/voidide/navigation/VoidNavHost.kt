@@ -13,7 +13,7 @@ import uz.alien.voidide.R
 import uz.alien.voidide.tutorials.TutorialScreen
 import uz.alien.voidide.ui.components.VoidScaffold
 import uz.alien.voidide.ui.theme.ThemeShowcase
-import uz.alien.voidide.workspace.WorkspaceScreen
+import uz.alien.voidide.workspace.WorkspaceRouteScreen
 
 /**
  * The app after the welcome screen: the tabs (one swipeable pager with the floating tab bar,
@@ -30,7 +30,7 @@ fun VoidAppShell(navController: NavHostController = rememberNavController()) {
             )
         }
         composable<WorkspaceRoute> { entry ->
-            WorkspaceScreen(projectId = entry.toRoute<WorkspaceRoute>().projectId, onBack = navController::popBackStack)
+            WorkspaceRouteScreen(projectId = entry.toRoute<WorkspaceRoute>().projectId, onBack = navController::popBackStack)
         }
         composable<TutorialRoute> { entry ->
             TutorialScreen(tutorialId = entry.toRoute<TutorialRoute>().tutorialId, onBack = navController::popBackStack)

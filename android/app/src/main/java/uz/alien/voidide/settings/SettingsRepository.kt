@@ -3,6 +3,7 @@ package uz.alien.voidide.settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -25,7 +26,16 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         store.edit { it[THEME_MODE] = mode.name }
     }
 
-    private companion object {
-        val THEME_MODE = stringPreferencesKey("theme_mode")
+    /** The code's text size in sp (a pinch in the editor changes it). */
+    val editorTextSize: Flow<Float> = store.data.map { it[EDITOR_TEXT_SIZE] ?: EDITOR_TEXT_SP_DEFAULT }
+
+    suspend fun setEditorTextSize(sp: Float) {
+        store.edit { it[EDITOR_TEXT_SIZE] = sp }
+    }
+
+    companion object {
+        const val EDITOR_TEXT_SP_DEFAULT = 13f
+        private val THEME_MODE = stringPreferencesKey("theme_mode")
+        private val EDITOR_TEXT_SIZE = floatPreferencesKey("editor_text_size")
     }
 }

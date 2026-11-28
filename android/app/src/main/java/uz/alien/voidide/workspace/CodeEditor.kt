@@ -1,0 +1,284 @@
+package uz.alien.voidide.workspace
+
+import android.content.Context
+import android.content.res.Configuration
+import android.view.KeyEvent
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import uz.alien.voidide.R
+import uz.alien.voidide.editor.assist.EditSession
+import uz.alien.voidide.editor.assist.EditorAssist
+import uz.alien.voidide.editor.assist.TextDiff
+import uz.alien.voidide.editor.core.SmartScroll
+import uz.alien.voidide.editor.theme.EditorTheme
+import uz.alien.voidide.editor.view.CodeView
+import uz.alien.voidide.ui.theme.Spacing
+import uz.alien.voidide.ui.theme.VoidMono
+import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.sin
+
+/**
+ * The code editor of the workspace: our own [CodeView] as a rounded card on the screen's
+ * background, the arrow keys in its corner and, under the card, a row of the symbols a phone
+ * keyboard hides. The row is always there, keyboard or not (with the keyboard open it sits right
+ * above it). The text lives in [session] (it survives the view, e.g. a rotation); [CodeBridge]
+ * keeps the two equal.
+ */
+@Composable
+fun CodeEditor(
+    session: EditSession,
+    theme: EditorTheme,
+    textSizeSp: Float,
+    onTextSizeChange: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var bridge by remember { mutableStateOf<CodeBridge?>(null) }
+    // Landscape is for reading: the keyboard stays away there, so no keys for it either
+    val portrait = LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
+    Column(modifier.padding(horizontal = Spacing.m)) {
+        Box(Modifier.fillMaxWidth().weight(1f).clip(MaterialTheme.shapes.large)) {
+            AndroidView(
+                factory = { context -> CodeBridge(context, session, onTextSizeChange).also { bridge = it }.view },
+                update = { view ->
+                    if (view.theme != theme) view.theme = theme
+                    view.textSizeSp = textSizeSp
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+            val current = bridge
+            // The arrow keys where a floating button would sit
+            if (portrait && current != null) {
+                ArrowPad(current.view, theme, Modifier.align(Alignment.BottomEnd).padding(Spacing.s))
+            }
+        }
+        val current = bridge
+        if (portrait && current != null) SymbolBar(current.view)
+    }
+}
+
+/**
+ * Keeps the code view and the [EditSession] in step. Every user edit goes to the session; when
+ * its help (bracket pairs, indentation, templates) wants a different text, that is applied
+ * back at once, as one small replacement, before the next frame.
+ */
+private class CodeBridge(
+    context: Context,
+    private val session: EditSession,
+    onTextSizeChange: (Float) -> Unit,
+) : CodeView.Listener {
+
+    val view = CodeView(context).also {
+        it.listener = this
+        it.onTextSizeChanged = onTextSizeChange
+        val state = session.state
+        it.setText(state.text, state.end)
+        // The cursor shows from the start (focus only: the keyboard comes with a tap)
+        it.post { if (!it.hasFocus()) it.requestFocus() }
+    }
+
+    /** True while our own change goes into the view: the session has it already. */
+    private var applying = false
+
+    override fun onChanged(view: CodeView, textChanged: Boolean) {
+        if (applying) return
+        val input = EditSession.State(view.text, view.selectionStart, view.selectionEnd)
+        // While the keyboard composes a word, its text is provisional: no help
+        val shown = session.onChange(input, assist = !view.isComposing)
+        if (shown != input) push(shown)
+    }
+
+    /** The session's text and selection into the view, as one undoable change. */
+    private fun push(state: EditSession.State) {
+        applying = true
+        try {
+            val change = TextDiff.between(view.text, state.text)
+            if (change != null) view.replace(change.start, change.end, change.text, state.end)
+            if (view.selectionStart != state.start || view.selectionEnd != state.end) {
+                view.setSelection(state.start, state.end, SmartScroll.Cause.Edit)
+            }
+        } finally {
+            applying = false
+        }
+    }
+}
+
+/**
+ * Keys a phone keyboard hides behind extra taps, right above it, and undo/redo.
+ * A bracket or quote goes through the same help as typing it (pairs, typing over a closer).
+ */
+@Composable
+private fun SymbolBar(view: CodeView) {
+    val undo = stringResource(R.string.editor_undo)
+    val redo = stringResource(R.string.editor_redo)
+    val indent = stringResource(R.string.editor_indent)
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(vertical = Spacing.s),
+        horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
+    ) {
+        BarKey("↶", undo) { view.undo() }
+        BarKey("↷", redo) { view.redo() }
+        BarKey("⇥", indent) { view.insert(EditorAssist.INDENT) }
+        for (key in SYMBOLS) BarKey(key) { view.insert(key) }
+    }
+}
+
+private val SYMBOLS = listOf("(", ")", ":", "\"", "'", "[", "]", "{", "}", "=", ".", ",", "_", "#")
+
+@Composable
+private fun BarKey(key: String, spoken: String? = null, onClick: () -> Unit) {
+    Text(
+        key,
+        style = VoidMono.copy(fontSize = 16.sp),
+        color = MaterialTheme.colorScheme.onSurface,
+        textAlign = TextAlign.Center,
+        modifier = Modifier
+            .clip(MaterialTheme.shapes.small)
+            .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
+            .padding(horizontal = Spacing.m, vertical = Spacing.s),
+    )
+}
+
+/**
+ * The arrow keys as a cross (up, left and right, down), in the editor's corner where
+ * a floating button would be. Placed by arithmetic rather than rows: four round keys around a
+ * centre, each [ARROW_SHIFT] from it, so neighbours nearly touch along the diagonal.
+ * The side of the centre a finger lands on is its key (no gaps to miss into); held,
+ * it repeats. The whole pad takes its touches: none falls through into the code.
+ */
+@Composable
+private fun ArrowPad(view: CodeView, theme: EditorTheme, modifier: Modifier) {
+    // In the editor's colours, not the app's: it sits on the code
+    val text = Color(theme.text)
+    val line = text.copy(alpha = 0.35f)
+    val mark = text.copy(alpha = 0.75f)
+    val back = Color(theme.background).copy(alpha = 0.12f)
+    val pressedBack = Color(theme.cursor).copy(alpha = 0.30f)   // the cursor's colour while held
+    var pressed by remember { mutableStateOf<Int?>(null) }
+    val spoken = stringResource(R.string.editor_arrows)
+    Canvas(
+        modifier
+            .size(ARROW_SHIFT * 2 + ARROW_KEY)
+            .semantics { contentDescription = spoken }
+            .pointerInput(view) {
+                coroutineScope {
+                    awaitEachGesture {
+                        val down = awaitFirstDown()
+                        down.consume()
+                        val code = arrowAt(down.position.x - size.width / 2f, down.position.y - size.height / 2f)
+                        pressed = code
+                        // The cursor shows at once (it is drawn only in a focused editor);
+                        // the keyboard stays as it is.
+                        if (!view.hasFocus()) view.requestFocus()
+                        val repeater = launch {
+                            view.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code))
+                            delay(REPEAT_DELAY_MS)
+                            while (true) {
+                                view.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code))
+                                delay(REPEAT_EVERY_MS)
+                            }
+                        }
+                        try {
+                            waitForUpOrCancellation()
+                        } finally {
+                            repeater.cancel()
+                            pressed = null
+                        }
+                    }
+                }
+            },
+    ) {
+        val shift = ARROW_SHIFT.toPx()
+        val r = ARROW_KEY.toPx() / 2f
+        val h = r * 0.34f   // half the triangle's height
+        // Rounded corners: a soft triangle, not a sharp one
+        val stroke = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round, pathEffect = PathEffect.cornerPathEffect(h * 0.45f))
+        for ((code, degrees) in ARROW_KEYS) {
+            val angle = Math.toRadians(degrees.toDouble())
+            val c = Offset(center.x + shift * cos(angle).toFloat(), center.y + shift * sin(angle).toFloat())
+            drawCircle(if (pressed == code) pressedBack else back, r, c)
+            drawCircle(line, r - 0.5.dp.toPx(), c, style = Stroke(1.dp.toPx()))
+            rotate(degrees, c) {
+                drawPath(Path().apply {
+                    moveTo(c.x + h, c.y)
+                    lineTo(c.x - h, c.y - h * 1.15f)
+                    lineTo(c.x - h, c.y + h * 1.15f)
+                    close()
+                }, mark, style = stroke)
+            }
+        }
+    }
+}
+
+/** Each key's direction from the pad's centre, in degrees (0 = right, 90 = down). */
+private val ARROW_KEYS = listOf(
+    KeyEvent.KEYCODE_DPAD_RIGHT to 0f,
+    KeyEvent.KEYCODE_DPAD_DOWN to 90f,
+    KeyEvent.KEYCODE_DPAD_LEFT to 180f,
+    KeyEvent.KEYCODE_DPAD_UP to 270f,
+)
+
+/** The key on the side of the centre the finger is: ([dx], [dy]) from it. */
+private fun arrowAt(dx: Float, dy: Float): Int = when {
+    abs(dx) >= abs(dy) -> if (dx >= 0) KeyEvent.KEYCODE_DPAD_RIGHT else KeyEvent.KEYCODE_DPAD_LEFT
+    else -> if (dy >= 0) KeyEvent.KEYCODE_DPAD_DOWN else KeyEvent.KEYCODE_DPAD_UP
+}
+
+/**
+ * A key's diameter, and its centre's distance from the pad's: neighbours' centres are
+ * SHIFT·√2 apart, a hair more than a diameter, so they nearly touch.
+ */
+private val ARROW_KEY = 32.dp
+private val ARROW_SHIFT = 24.dp
+
+/** Like a laptop's key repeat: the first repeat after a pause, then about 20 a second. */
+private const val REPEAT_DELAY_MS = 400L
+private const val REPEAT_EVERY_MS = 50L
