@@ -56,4 +56,21 @@
     <string name="editor_redo">Redo</string>
     <string name="editor_indent">Indent</string>
     <string name="editor_arrows">Cursor keys</string>
+
+    <!-- Completion list: where a suggested name comes from -->
+    <string name="completion_group_param">Parameters</string>
+    <string name="completion_group_local">From this file</string>
+    <string name="completion_group_keyword">Keywords</string>
+    <string name="completion_group_name">Names</string>
+    <string name="completion_group_module">Modules</string>
+    <string name="completion_group_auto_import">Adds an import</string>
+
+    <!-- Formatting the code (ruff) -->
+    <string name="action_format">Format code</string>
+    <string name="format_failed_line">Can\'t format: line %1$d: %2$s</string>
+    <string name="format_failed">Can\'t format: %1$s</string>
+    <string name="tool_unsupported_device">Not available on this device</string>
+    <string name="tool_not_installed">Not included in this build</string>
+    <string name="tool_not_started">Didn\'t start, try again</string>
+    <string name="tool_timed_out">Took too long and was stopped</string>
 </resources>

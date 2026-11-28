@@ -325,16 +325,48 @@ class CodeView(context: Context) : View(context) {
 
     /** Errors and warnings to underline (positions in the current text). */
     fun setMarks(list: List<Mark>) {
-        marks = list.filter { it.start in 0..buffer.length }.map { it.copy(end = it.end.coerceIn(it.start, buffer.length)) }
+        marks = list.filter { it.start in 0..buffer.length }
+            .map { onSomethingVisible(it.copy(end = it.end.coerceIn(it.start, buffer.length))) }
         invalidate()
+    }
+
+    /**
+     * A mark must underline something. One over nothing visible, at a line's end (ty's
+     * "Expected `:`, found newline" after `def f() -> str`: the line break itself), moves onto
+     * the word before it: what the missing thing should follow. Its message is unchanged.
+     */
+    private fun onSomethingVisible(m: Mark): Mark {
+        if ((m.start until m.end).any { !buffer[it].isWhitespace() }) return m
+        // A point on a character (not the line break) underlines that character
+        if (m.start < buffer.length && buffer[m.start] != '\n') return m
+        var end = m.start
+        while (end > 0 && buffer[end - 1].isWhitespace() && buffer[end - 1] != '\n') end--
+        if (end == 0 || buffer[end - 1] == '\n') return m   // an empty line: nothing before it
+        fun isWordChar(c: Char) = c.isLetterOrDigit() || c == '_'
+        var start = end - 1
+        if (isWordChar(buffer[start])) while (start > 0 && isWordChar(buffer[start - 1])) start--
+        return m.copy(start = start, end = end)
     }
 
     /** Suggestions in a list under the cursor's line; [onPick] gets the tapped row's index. */
     fun showSuggestions(rows: List<SuggestionRow>, onPick: (Int) -> Unit) {
         if (rows.isEmpty() || !hasFocus()) return hideSuggestions()
-        val (x, bottom) = screenPoint(selectionEnd)
+        val (x, bottom) = suggestionsPoint()
         suggestions.show(rows, theme.dark, x, bottom - rowHeight, bottom, onPick)
         refreshCard()   // over the list if the list went up
+    }
+
+    /**
+     * Where the list sits: x of the word being typed (it stays put while the word grows,
+     * instead of sliding along with every letter), the bottom of the cursor's row.
+     */
+    private fun suggestionsPoint(): Pair<Float, Float> {
+        var start = selectionEnd
+        while (start > 0 && (buffer[start - 1].isLetterOrDigit() || buffer[start - 1] == '_')) start--
+        val (x, wordBottom) = screenPoint(start)
+        val (_, bottom) = screenPoint(selectionEnd)
+        // A word broken over two rows (word wrap): the cursor's own x
+        return (if (wordBottom == bottom) x else screenPoint(selectionEnd).first) to bottom
     }
 
     fun hideSuggestions() {
@@ -372,7 +404,7 @@ class CodeView(context: Context) : View(context) {
     /** After scrolling: the list and the card stay with the cursor's line. */
     private fun movePopups() {
         if (suggestions.isShowing) {
-            val (x, bottom) = screenPoint(selectionEnd)
+            val (x, bottom) = suggestionsPoint()
             suggestions.move(x, bottom - rowHeight, bottom)
         }
         if (card.isShowing) refreshCard()

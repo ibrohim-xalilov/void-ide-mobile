@@ -45,10 +45,16 @@ android {
     androidResources {
         generateLocaleConfig = true
     }
+    packaging {
+        // ty and ruff (pytools: jniLibs/<abi>/lib{ty,ruff}.so) are programs, not libraries:
+        // they must be installed as real files in nativeLibraryDir to be run
+        jniLibs { useLegacyPackaging = true }
+    }
 }
 
 dependencies {
     implementation(project(":editor"))
+    implementation(project(":pytools"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

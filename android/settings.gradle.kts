@@ -26,3 +26,4 @@ rootProject.name = "VoidIDE"
 include(":app")
 include(":editor")
 include(":editor-core")
+include(":pytools")

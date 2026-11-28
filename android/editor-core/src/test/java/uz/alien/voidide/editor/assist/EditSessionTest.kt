@@ -35,6 +35,13 @@ class EditSessionTest {
     }
 
     @Test
+    fun aCloserAfterAnUnclosedOpenerIsJustTyped() {
+        val session = EditSession("x = [1, 2", 9)
+        session.type("]")
+        assertEquals("x = [1, 2]|", session.shown())
+    }
+
+    @Test
     fun whileComposingTheTextIsTakenAsItIs() {
         val session = EditSession()
         val shown = session.onChange(State("(", 1), assist = false)

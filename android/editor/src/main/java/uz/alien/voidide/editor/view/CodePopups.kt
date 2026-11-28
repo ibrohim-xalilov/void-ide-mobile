@@ -75,6 +75,8 @@ internal class CodePopup(private val anchor: View) {
         popup?.dismiss()   // not dismiss(): that would mark it hidden, and scrolling would stop moving it
         popup = PopupWindow(content, width, height, false).apply {
             setBackgroundDrawable(0.toDrawable())
+            // No window animation: it would fade and grow on every new list, pulling the eye
+            animationStyle = 0
             elevation = 6 * d
             isOutsideTouchable = false
             isClippingEnabled = true
@@ -101,8 +103,10 @@ internal class SuggestionList(private val anchor: View) {
     val rowHeight: Int get() = (34 * d).toInt()
 
     /**
-     * Shows [rows] under the cursor row ([below] is its bottom) or, if there is no room,
-     * above it ([above] is its top). [x] is the cursor's x.
+     * Shows [rows] under the cursor row ([below] is its bottom) or above it ([above] is its
+     * top). [x] is where the word being typed starts. The side is chosen when the list opens,
+     * where there is more room, and kept until it closes: a list that jumped between over and
+     * under the line on every key (5 rows do not fit below, 2 do) would pull the eye away.
      */
     fun show(rows: List<SuggestionRow>, dark: Boolean, x: Float, above: Float, below: Float, onPick: (Int) -> Unit) {
         if (rows.isEmpty()) return dismiss()
@@ -159,12 +163,21 @@ internal class SuggestionList(private val anchor: View) {
     private var shownWidth = 0
     private var shownHeight = 0
 
-    /** Follows the cursor's line (scrolling): under it if it fits in the view, else over it. */
+    /** Under the line or over it, for as long as the list is open; null while it is closed. */
+    private var under: Boolean? = null
+
+    /** Follows the cursor's line (scrolling), on the side chosen when the list opened. */
     fun move(x: Float, above: Float, below: Float) {
-        val fitsBelow = below + shownHeight <= anchor.height
-        val y = if (fitsBelow) below else above - shownHeight
-        topWhenAbove = if (fitsBelow) null else y
-        popup.show(scroll, x - 24 * d, y, shownWidth, shownHeight, lineVisible = below > 0f && above < anchor.height)
+        val roomBelow = anchor.height - below
+        val roomAbove = above
+        val full = VISIBLE_ROWS * rowHeight + (2 * d).toInt()
+        // Below is where the eye already is: it wins when a full list fits, or has more room
+        val side = under ?: (roomBelow >= full || roomBelow >= roomAbove).also { under = it }
+        // Little room on the chosen side (the line scrolled to an edge): fewer rows, it scrolls
+        val height = minOf(shownHeight, maxOf(rowHeight, (if (side) roomBelow else roomAbove).toInt()))
+        val y = if (side) below else above - height
+        topWhenAbove = if (side) null else y
+        popup.show(scroll, x - 24 * d, y, shownWidth, height, lineVisible = below > 0f && above < anchor.height)
     }
 
     /** Where the list starts when it is over the line (the signature then goes over it); else null. */
@@ -173,6 +186,7 @@ internal class SuggestionList(private val anchor: View) {
 
     fun dismiss() {
         topWhenAbove = null
+        under = null
         popup.dismiss()
     }
 

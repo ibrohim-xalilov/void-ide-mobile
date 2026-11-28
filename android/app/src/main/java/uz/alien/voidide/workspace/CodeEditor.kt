@@ -22,6 +22,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -47,14 +48,21 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import uz.alien.voidide.R
+import uz.alien.voidide.editor.assist.CompletionContext
+import uz.alien.voidide.editor.assist.CompletionRanker
 import uz.alien.voidide.editor.assist.EditSession
 import uz.alien.voidide.editor.assist.EditorAssist
+import uz.alien.voidide.editor.assist.Suggestion
 import uz.alien.voidide.editor.assist.TextDiff
 import uz.alien.voidide.editor.core.SmartScroll
 import uz.alien.voidide.editor.theme.EditorTheme
 import uz.alien.voidide.editor.view.CodeView
+import uz.alien.voidide.editor.view.SuggestionRow
+import uz.alien.voidide.pytools.TyClient
 import uz.alien.voidide.ui.theme.Spacing
 import uz.alien.voidide.ui.theme.VoidMono
 import kotlin.math.abs
@@ -65,27 +73,34 @@ import kotlin.math.sin
  * The code editor of the workspace: our own [CodeView] as a rounded card on the screen's
  * background, the arrow keys in its corner and, under the card, a row of the symbols a phone
  * keyboard hides. The row is always there, keyboard or not (with the keyboard open it sits right
- * above it). The text lives in [session] (it survives the view, e.g. a rotation); [CodeBridge]
- * keeps the two equal.
+ * above it). ty's suggestions open under the line being typed, the call's signature and the
+ * errors in a card over it.
+ *
+ * The text lives in [session] (it survives the view, e.g. a rotation); [CodeBridge] keeps the
+ * two equal. [revision] changes when the session was changed from outside (formatting).
  */
 @Composable
 fun CodeEditor(
     session: EditSession,
+    ty: TyClient,
+    revision: Int,
     theme: EditorTheme,
     textSizeSp: Float,
     onTextSizeChange: (Float) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var bridge by remember { mutableStateOf<CodeBridge?>(null) }
+    val groups = CompletionRanker.Group.entries.associateWith { stringResource(it.title) }
     // Landscape is for reading: the keyboard stays away there, so no keys for it either
     val portrait = LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
     Column(modifier.padding(horizontal = Spacing.m)) {
         Box(Modifier.fillMaxWidth().weight(1f).clip(MaterialTheme.shapes.large)) {
             AndroidView(
-                factory = { context -> CodeBridge(context, session, onTextSizeChange).also { bridge = it }.view },
+                factory = { context -> CodeBridge(context, session, ty, groups, onTextSizeChange).also { bridge = it }.view },
                 update = { view ->
                     if (view.theme != theme) view.theme = theme
                     view.textSizeSp = textSizeSp
+                    bridge?.takeSession(revision)
                 },
                 modifier = Modifier.fillMaxSize(),
             )
@@ -98,16 +113,36 @@ fun CodeEditor(
         val current = bridge
         if (portrait && current != null) SymbolBar(current.view)
     }
+    // ty's errors as marks in the code, as they come
+    val current = bridge
+    LaunchedEffect(ty, current) {
+        if (current == null) return@LaunchedEffect
+        ty.state.map { it.diagnostics }.distinctUntilChanged().collect { current.showDiagnostics(it) }
+    }
 }
+
+/** What each completion group is called in the list. */
+private val CompletionRanker.Group.title: Int
+    get() = when (this) {
+        CompletionRanker.Group.Param -> R.string.completion_group_param
+        CompletionRanker.Group.Local -> R.string.completion_group_local
+        CompletionRanker.Group.Keyword -> R.string.completion_group_keyword
+        CompletionRanker.Group.Name -> R.string.completion_group_name
+        CompletionRanker.Group.Module -> R.string.completion_group_module
+        CompletionRanker.Group.AutoImport -> R.string.completion_group_auto_import
+    }
 
 /**
  * Keeps the code view and the [EditSession] in step. Every user edit goes to the session; when
  * its help (bracket pairs, indentation, templates) wants a different text, that is applied
- * back at once, as one small replacement, before the next frame.
+ * back at once, as one small replacement, before the next frame. ty's suggestions, signature
+ * and errors are asked for here and handed to the view.
  */
 private class CodeBridge(
     context: Context,
     private val session: EditSession,
+    private val ty: TyClient,
+    private val groups: Map<CompletionRanker.Group, String>,
     onTextSizeChange: (Float) -> Unit,
 ) : CodeView.Listener {
 
@@ -123,12 +158,31 @@ private class CodeBridge(
     /** True while our own change goes into the view: the session has it already. */
     private var applying = false
 
+    /** The [CodeEditor] revision the view has taken. */
+    private var revision = 0
+
     override fun onChanged(view: CodeView, textChanged: Boolean) {
         if (applying) return
+        val before = session.state.text
         val input = EditSession.State(view.text, view.selectionStart, view.selectionEnd)
         // While the keyboard composes a word, its text is provisional: no help
         val shown = session.onChange(input, assist = !view.isComposing)
         if (shown != input) push(shown)
+        if (shown.text != before) ty.updateText(shown.text)   // errors; suggestions are asked below
+        askTy(suggest = textChanged)
+    }
+
+    /** The session changed outside the editor ([revision] moved on): show its text. */
+    fun takeSession(revision: Int) {
+        if (revision == this.revision) return
+        this.revision = revision
+        view.hideSuggestions()
+        view.hideSignature()
+        push(session.state)
+    }
+
+    fun showDiagnostics(list: List<TyClient.Diagnostic>) {
+        view.setMarks(marks(view, list))
     }
 
     /** The session's text and selection into the view, as one undoable change. */
@@ -142,6 +196,103 @@ private class CodeBridge(
             }
         } finally {
             applying = false
+        }
+    }
+
+    /**
+     * Suggestions while a word is typed (a moved cursor closes them) and the signature of
+     * the call. [force]: a list even without a word (right after "import ", a template).
+     */
+    private fun askTy(suggest: Boolean, force: Boolean = false) {
+        if (view.selectionStart != view.selectionEnd) {
+            view.hideSuggestions()
+            view.hideSignature()
+            return
+        }
+        val t = view.text
+        val c = view.selectionEnd
+        fun stillHere() = view.text == t && view.selectionEnd == c
+        // Right after "(" the signature says what goes there; a list would hide the code
+        val typingWord = force || suggest && (CompletionContext.identifierBefore(t, c).isNotEmpty() || t.getOrNull(c - 1) == '.')
+        if (typingWord) {
+            ty.complete(t, c) { list ->
+                // No answer (too slow): the list stays as it is rather than blink off and on
+                if (!stillHere() || list == null) return@complete
+                if (list.isEmpty()) view.hideSuggestions()
+                else view.showSuggestions(list.take(MAX_ROWS).map(::row)) { i -> pick(list[i]) }
+            }
+        } else {
+            view.hideSuggestions()
+        }
+        ty.signatureHelp(t, c) { sig ->
+            if (!stillHere()) return@signatureHelp
+            // `(...) -> Unknown` (an undefined function) says nothing: no card for it
+            if (sig == null || (sig.parameters.isEmpty() && "Unknown" in sig.label)) return@signatureHelp view.hideSignature()
+            // ty's label is "(a, b) -> T" (a generic class: "[T](a, b)"): put the called name
+            // in front, "print(a, b) -> T", "FastAPI[AppType](…)"
+            val name = if (sig.label.startsWith("(") || sig.label.startsWith("[")) calleeName(t, c) else ""
+            view.showSignature(name + sig.label, sig.active?.let { sig.parameters[it].let { r -> (r.first + name.length)..(r.last + name.length) } })
+        }
+    }
+
+    /** A suggestion was tapped. */
+    private fun pick(s: Suggestion) {
+        view.hideSuggestions()
+        ty.recordPick(s)
+        ty.clearSuggestions()
+        val state = session.pick(s)
+        push(state)
+        ty.updateText(state.text)
+        // "import ▮", "for ▮ in …": the next suggestions are useful right away
+        askTy(suggest = true, force = s.insert.endsWith(" ") || s.cursorInInsert != null)
+    }
+
+    private fun row(s: Suggestion) =
+        SuggestionRow(s.label, s.hint ?: groups[s.group], s.badge.letter, KIND_COLORS.getValue(s.badge))
+
+    companion object {
+        private const val MAX_ROWS = 40
+
+        /** The name before the "(" of the call the cursor is in: "print" in `print(x, |`. */
+        fun calleeName(text: String, cursor: Int): String {
+            var depth = 0
+            var i = cursor - 1
+            while (i >= 0) {
+                when (text[i]) {
+                    ')', ']', '}' -> depth++
+                    '[', '{' -> if (depth == 0) return "" else depth--
+                    '(' -> if (depth == 0) break else depth--
+                }
+                i--
+            }
+            if (i < 0) return ""
+            var start = i
+            while (start > 0 && (text[start - 1].isLetterOrDigit() || text[start - 1] == '_' || text[start - 1] == '.')) start--
+            return text.substring(start, i)
+        }
+
+        /** The badge letter's colour in the list: what kind of thing the name is. */
+        private val KIND_COLORS = mapOf(
+            CompletionRanker.Badge.Variable to 0xFF66BB6A.toInt(),
+            CompletionRanker.Badge.Function to 0xFF42A5F5.toInt(),
+            CompletionRanker.Badge.Class to 0xFFFFA726.toInt(),
+            CompletionRanker.Badge.Module to 0xFF26C6DA.toInt(),
+            CompletionRanker.Badge.Keyword to 0xFFAB47BC.toInt(),
+            CompletionRanker.Badge.Param to 0xFFEC407A.toInt(),
+        )
+
+        /** ty's errors (line, UTF-16 character) as positions in the view's text. */
+        fun marks(view: CodeView, list: List<TyClient.Diagnostic>): List<CodeView.Mark> {
+            if (list.isEmpty()) return emptyList()
+            val lines = view.text.split('\n')
+            fun at(line: Int, ch: Int): Int? =
+                if (line !in lines.indices) null else view.index(line, ch.coerceIn(0, lines[line].length))
+            return list.mapNotNull { d ->
+                val start = at(d.line, d.startChar) ?: return@mapNotNull null
+                val end = at(d.endLine, d.endChar) ?: start
+                // In full: the card shows the first line, the rest ("info:" lines) on a tap
+                CodeView.Mark(start, maxOf(start, end), d.severity == 1, d.message)
+            }
         }
     }
 }
