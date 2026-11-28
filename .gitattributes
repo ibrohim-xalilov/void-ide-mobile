@@ -1,0 +1,18 @@
+# Text files are stored with LF in the repository; Windows checkouts get CRLF where Git decides.
+* text=auto
+
+# Shell scripts and Gradle wrapper must keep LF (they run on macOS/Linux and in CI).
+*.sh text eol=lf
+gradlew text eol=lf
+
+# Windows batch files keep CRLF.
+*.bat text eol=crlf
+
+# Binary files: never touched by line-ending conversion or diffs.
+*.png binary
+*.jpg binary
+*.webp binary
+*.whl binary
+*.jar binary
+*.so binary
+*.ttf binary

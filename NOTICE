@@ -1,0 +1,13 @@
+Void IDE
+Copyright 2026 Ibrohim Xalilov
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+The name "Void IDE" and the Void IDE logo are not licensed under the Apache
+License; see the "Trademarks" section of README.md.
+
+This product bundles third-party software under their own licenses, among them:
+Python (PSF License) and Chaquopy (MIT), ty and ruff by Astral (MIT),
+aiogram (MIT), FastAPI (MIT), Starlette (BSD-3-Clause), Pydantic (MIT),
+SQLAlchemy (MIT), Uvicorn (BSD-3-Clause), python-dotenv (BSD-3-Clause),
+pydantic-settings (MIT), Swagger UI (Apache-2.0).

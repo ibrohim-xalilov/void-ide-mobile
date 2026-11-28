@@ -1,0 +1,28 @@
+# Void IDE — repository-wide ignores. android/ and ios/ keep their own .gitignore too.
+
+# Secrets: never in this public repository.
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+keystore.properties
+local.properties
+google-services.json
+GoogleService-Info.plist
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+*.swp
+
+# Build output
+build/
+.gradle/
+.kotlin/
+xcuserdata/
+DerivedData/
