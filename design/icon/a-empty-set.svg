@@ -1,6 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
-  <!-- A: ∅ — "void" = bo'sh to'plam. Fon + oldingi qatlam (adaptive icon: 108dp, xavfsiz zona r=33) -->
-  <rect width="108" height="108" fill="#0B0B0C"/>
-  <circle cx="54" cy="54" r="19" fill="none" stroke="#F7931E" stroke-width="7"/>
-  <line x1="40" y1="73" x2="68" y2="35" stroke="#F5F5F4" stroke-width="7" stroke-linecap="round"/>
-</svg>
