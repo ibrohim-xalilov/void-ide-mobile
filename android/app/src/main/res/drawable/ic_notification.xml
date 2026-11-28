@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Notification small icon: the launcher "V_" as a white silhouette (the system tints it).
+    Android's notification icon grid: 24dp canvas, 22dp optical square. The wide glyph uses the
+    full 22dp width (1-23); the stroke is a little heavier than the launcher's (3.6 vs 0.4 x 8) so it
+    holds its own next to the solid icons of other apps. Launcher geometry x0.4 around its centre.
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:pathData="M2.8,5.6 L8.8,18.4 L14.8,5.6"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M16.8,18.4 L21.2,18.4"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeWidth="3.6"
+        android:strokeLineCap="round" />
+</vector>

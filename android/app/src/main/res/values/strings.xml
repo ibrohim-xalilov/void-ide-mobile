@@ -1,0 +1,55 @@
+<resources>
+    <string name="app_name">Void IDE</string>
+
+    <!-- Welcome screen (once per app version) -->
+    <string name="welcome_brand" translatable="false">Void IDE</string>
+    <string name="welcome_tagline">Python on your phone</string>
+    <string name="welcome_footer" translatable="false">by Ibrohim Xalilov</string>
+
+    <!-- Notification channels -->
+    <string name="channel_general">General</string>
+    <string name="channel_running">Running programs</string>
+    <!-- Common actions -->
+    <string name="action_back">Back</string>
+    <string name="action_run">Run</string>
+
+    <!-- Tabs -->
+    <string name="tab_projects">Projects</string>
+    <string name="tab_samples">Samples</string>
+    <string name="tab_learn">Learn</string>
+    <string name="tab_profile">Profile</string>
+
+    <!-- Profile -->
+    <string name="profile_name">You</string>
+    <string name="profile_offline">Everything stays on this phone</string>
+    <string name="profile_progress">Progress</string>
+    <string name="profile_progress_empty">Finished tutorials will show up here.</string>
+
+    <!-- Projects -->
+    <string name="projects_empty_title">No projects yet</string>
+    <string name="projects_empty_message">Start a new project, or open a sample and make it yours.</string>
+    <string name="projects_new">New project</string>
+
+    <!-- Samples -->
+    <string name="samples_empty_title">Samples are on their way</string>
+    <string name="samples_empty_message">Small programs to run, read and remix: games, bots, web servers.</string>
+
+    <!-- Learn -->
+    <string name="learn_empty_title">Tutorials are on their way</string>
+    <string name="learn_empty_message">Short guides that teach just what you need for each platform.</string>
+
+    <!-- Workspace -->
+    <string name="workspace_placeholder_title">The editor comes here</string>
+    <string name="workspace_placeholder_message">Write, run and see the result, all in one place.</string>
+
+    <!-- Settings -->
+    <string name="settings_appearance">Appearance</string>
+    <string name="theme_system">Follow the phone</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="settings_about">About</string>
+    <string name="settings_version">Version</string>
+    <string name="settings_license">Source code</string>
+    <string name="settings_license_value">Open source, Apache License 2.0</string>
+    <string name="settings_design">Design system</string>
+</resources>

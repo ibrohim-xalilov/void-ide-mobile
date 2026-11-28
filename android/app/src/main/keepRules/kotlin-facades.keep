@@ -1,0 +1,5 @@
+# Kotlin multifile facade parts (e.g. kotlin.collections.CollectionsKt__IteratorsJVMKt) extend
+# package-private siblings. R8 once repackaged one part out of kotlin.collections while its
+# superclass stayed there: IllegalAccessError at startup (EmojiCompatInitializer), 2026-11-28.
+# Keep them in their package; renaming, shrinking and optimizing stay allowed.
+-keep,allowshrinking,allowoptimization,allowobfuscation class kotlin.**.*Kt__*

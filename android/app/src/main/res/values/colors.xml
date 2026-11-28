@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Brand colours used by XML resources: launcher icon, splash screen, window background and
+    the welcome screen. Day values here, night values in values-night/colors.xml.
+-->
+<resources>
+    <color name="brand_orange">#FD9000</color>
+
+    <!-- Launcher icon ("V_"). The launcher resolves these with the system day/night mode. -->
+    <color name="icon_background">#FAFAFA</color>
+    <color name="icon_glyph">#181A1F</color>
+    <color name="icon_cursor">@color/brand_orange</color>
+
+    <!-- Splash and welcome share the icon background, so splash -> welcome is seamless. -->
+    <color name="splash_background">@color/icon_background</color>
+    <color name="welcome_foreground">@color/icon_glyph</color>
+</resources>

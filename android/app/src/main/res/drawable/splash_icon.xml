@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Animated splash icon (Android 12+): a short pause, the "V" is drawn stroke by stroke, then the
+    orange cursor appears and blinks at 500 ms. Total 1750 ms = SPLASH_ANIMATION_MS in MainActivity.
+    The vector's own values are the final frame: Android 7-11 (core-splashscreen) shows it static.
+    Glyph scale matches ic_launcher_foreground.xml (0.8 of the 108dp canvas).
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt">
+    <aapt:attr name="android:drawable">
+        <vector
+            android:width="108dp"
+            android:height="108dp"
+            android:viewportWidth="108"
+            android:viewportHeight="108">
+            <group
+                android:pivotX="54"
+                android:pivotY="54"
+                android:scaleX="0.8"
+                android:scaleY="0.8"
+                android:translateX="-0.8">
+                <path
+                    android:name="v"
+                    android:pathData="M32,38 L47,70 L62,38"
+                    android:strokeColor="@color/icon_glyph"
+                    android:strokeWidth="8"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round" />
+                <path
+                    android:name="cursor"
+                    android:pathData="M67,70 L78,70"
+                    android:strokeColor="@color/icon_cursor"
+                    android:strokeWidth="8"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round" />
+            </group>
+        </vector>
+    </aapt:attr>
+
+    <target android:name="v">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <!-- 0-300 ms: empty (holding 0 so the full V never flashes first) -->
+                <objectAnimator
+                    android:propertyName="trimPathEnd"
+                    android:valueFrom="0"
+                    android:valueTo="0"
+                    android:valueType="floatType"
+                    android:duration="300" />
+                <!-- 300-720 ms: the V is drawn -->
+                <objectAnimator
+                    android:propertyName="trimPathEnd"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:valueType="floatType"
+                    android:duration="420"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+
+    <target android:name="cursor">
+        <aapt:attr name="android:animation">
+            <set android:ordering="sequentially">
+                <!-- hidden until the V is drawn (0-720 ms) -->
+                <objectAnimator
+                    android:propertyName="strokeAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="0"
+                    android:valueType="floatType"
+                    android:duration="720" />
+                <!-- on 720-1220, off 1220-1720, on from 1720 -->
+                <objectAnimator
+                    android:propertyName="strokeAlpha"
+                    android:valueFrom="1"
+                    android:valueTo="1"
+                    android:valueType="floatType"
+                    android:duration="500" />
+                <objectAnimator
+                    android:propertyName="strokeAlpha"
+                    android:valueFrom="0"
+                    android:valueTo="0"
+                    android:valueType="floatType"
+                    android:duration="500" />
+                <objectAnimator
+                    android:propertyName="strokeAlpha"
+                    android:valueFrom="1"
+                    android:valueTo="1"
+                    android:valueType="floatType"
+                    android:duration="30" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

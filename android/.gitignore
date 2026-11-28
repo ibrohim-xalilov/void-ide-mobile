@@ -1,0 +1,11 @@
+*.iml
+.gradle
+# IDE state is per machine (JDK name, chosen device): not shared
+.idea/
+/local.properties
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties

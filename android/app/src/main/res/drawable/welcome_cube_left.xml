@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Welcome cube, left face -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="256"
+    android:viewportHeight="256">
+    <path
+        android:pathData="m125.71,136.38c0,-3.37 -2.38,-7.51 -5.3,-9.2L67,96.2C64.08,94.51 61.7,95.88 61.7,99.25v61.84c0,3.37 2.39,7.5 5.3,9.19l53.4,30.83c2.92,1.68 5.3,0.31 5.3,-3.06v-61.66z"
+        android:fillColor="@color/welcome_foreground"
+        android:strokeColor="@color/welcome_foreground"
+        android:strokeWidth="1" />
+</vector>

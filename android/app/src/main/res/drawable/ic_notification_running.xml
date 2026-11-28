@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Small icon for a running background service (e.g. a bot): the cursor blinks at 500 ms
+    (250 ms read as too fast in the status bar). SystemUI plays an animation-list small icon (as with the system download
+    icon); where it does not, the first frame (the full "V_") is shown.
+-->
+<animation-list xmlns:android="http://schemas.android.com/apk/res/android"
+    android:oneshot="false">
+    <item android:drawable="@drawable/ic_notification" android:duration="500" />
+    <item android:drawable="@drawable/ic_notification_cursor_off" android:duration="500" />
+</animation-list>
