@@ -39,8 +39,6 @@
     <string name="learn_empty_message">Short guides that teach just what you need for each platform.</string>
 
     <!-- Workspace -->
-    <string name="workspace_placeholder_title">The editor comes here</string>
-    <string name="workspace_placeholder_message">Write, run and see the result, all in one place.</string>
 
     <!-- Settings -->
     <string name="settings_appearance">Appearance</string>

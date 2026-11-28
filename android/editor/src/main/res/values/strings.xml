@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The problem card under the cursor: unfold every problem, or fold them back -->
+    <string name="editor_problems_details">▾ Details</string>
+    <plurals name="editor_problems_more">
+        <item quantity="one">▾ %d more</item>
+        <item quantity="other">▾ %d more</item>
+    </plurals>
+    <string name="editor_problems_less">▴ Less</string>
+</resources>
