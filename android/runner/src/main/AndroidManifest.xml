@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The learner's programs talk to the internet (bots) and serve on the loopback address -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- Plain http only to the loopback address, where the learner's own server listens -->
+    <application android:networkSecurityConfig="@xml/network_security_config">
+        <!-- The learner's code runs in this separate process: killing it never freezes the app -->
+        <service
+            android:name=".RunnerService"
+            android:exported="false"
+            android:process=":runner" />
+    </application>
+
+</manifest>

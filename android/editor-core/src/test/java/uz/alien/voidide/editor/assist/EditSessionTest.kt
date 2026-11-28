@@ -35,6 +35,14 @@ class EditSessionTest {
     }
 
     @Test
+    fun aTracebackLineTakesTheCursorThere() {
+        val session = EditSession("a = 1\nb = 2\nc = 3", 0)
+        session.moveCursor(session.lineStart(2))
+        assertEquals("a = 1\n|b = 2\nc = 3", session.shown())
+        assertEquals(session.state.text.length, session.lineStart(9))   // past the end: the end
+    }
+
+    @Test
     fun aCloserAfterAnUnclosedOpenerIsJustTyped() {
         val session = EditSession("x = [1, 2", 9)
         session.type("]")

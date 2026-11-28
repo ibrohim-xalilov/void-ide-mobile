@@ -29,6 +29,25 @@ class EditSession(text: String = "", cursor: Int = 0) {
         snippet = null
     }
 
+    /** Puts the cursor at [index] (e.g. on a traceback's line): no template in progress. */
+    fun moveCursor(index: Int): State {
+        val at = index.coerceIn(0, state.text.length)
+        state = State(state.text, at)
+        snippet = null
+        return state
+    }
+
+    /** Where [line] (1-based, as in tracebacks) starts in the text; past the end: the end. */
+    fun lineStart(line: Int): Int {
+        var index = 0
+        repeat(line - 1) {
+            val next = state.text.indexOf('\n', index)
+            if (next < 0) return state.text.length
+            index = next + 1
+        }
+        return index
+    }
+
     /**
      * The user changed the text or moved the selection to [input]. [assist] is false while the
      * keyboard is still composing a word: that text is provisional, so it is taken as it is.

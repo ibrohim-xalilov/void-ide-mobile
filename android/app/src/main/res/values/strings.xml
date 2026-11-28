@@ -73,4 +73,29 @@
     <string name="tool_not_installed">Not included in this build</string>
     <string name="tool_not_started">Didn\'t start, try again</string>
     <string name="tool_timed_out">Took too long and was stopped</string>
+
+    <!-- The result windows of a run: tabs shown as icons, these are their spoken names -->
+    <string name="result_console">Console</string>
+    <string name="result_canvas">Canvas</string>
+    <string name="result_web">Web page</string>
+    <string name="result_database">Database</string>
+    <string name="result_bot">Bot</string>
+    <string name="action_more">More</string>
+
+    <!-- Running the program: the console and its panels -->
+    <string name="action_stop">Stop</string>
+    <string name="action_clear_console">Clear console</string>
+    <string name="action_reload">Reload</string>
+    <string name="action_close">Close</string>
+    <string name="console_empty">Press ▶ to run the code. What it prints shows up here.</string>
+    <!-- The runner's own lines in the console -->
+    <string name="console_started">▶ %1$s</string>
+    <string name="console_cancelled">■ Cancelled</string>
+    <string name="console_stopped">■ Stopped</string>
+    <!-- %1$d: the exit code (0 means success), %2$s: how long it ran -->
+    <string name="console_finished">■ Finished · exit code %1$d · %2$s</string>
+    <string name="console_crashed">✖ The program\'s process closed unexpectedly (often: not enough memory)</string>
+    <string name="console_failed">✖ Python didn\'t start</string>
+    <string name="duration_ms">%1$d ms</string>
+    <string name="duration_s">%1$.2f s</string>
 </resources>

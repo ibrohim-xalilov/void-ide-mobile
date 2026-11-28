@@ -19,6 +19,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardTab
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,11 +73,10 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * The code editor of the workspace: our own [CodeView] as a rounded card on the screen's
- * background, the arrow keys in its corner and, under the card, a row of the symbols a phone
- * keyboard hides. The row is always there, keyboard or not (with the keyboard open it sits right
- * above it). ty's suggestions open under the line being typed, the call's signature and the
- * errors in a card over it.
+ * The code editor area: our own [CodeView]. ty's suggestions open under the line being typed,
+ * the call's signature and the errors in a card over it. The screen puts it in its card, with
+ * the arrow pad over it and the [SymbolBar] under it; [onView] hands it the view those keys
+ * type into (see [CodeKeys]).
  *
  * The text lives in [session] (it survives the view, e.g. a rotation); [CodeBridge] keeps the
  * two equal. [revision] changes when the session was changed from outside (formatting).
@@ -87,31 +89,26 @@ fun CodeEditor(
     theme: EditorTheme,
     textSizeSp: Float,
     onTextSizeChange: (Float) -> Unit,
+    /** The text changed (typed, helped, picked): the screen's own reaction to it. */
+    onTextChange: (String) -> Unit,
+    onView: (CodeView?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var bridge by remember { mutableStateOf<CodeBridge?>(null) }
     val groups = CompletionRanker.Group.entries.associateWith { stringResource(it.title) }
-    // Landscape is for reading: the keyboard stays away there, so no keys for it either
-    val portrait = LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
-    Column(modifier.padding(horizontal = Spacing.m)) {
-        Box(Modifier.fillMaxWidth().weight(1f).clip(MaterialTheme.shapes.large)) {
-            AndroidView(
-                factory = { context -> CodeBridge(context, session, ty, groups, onTextSizeChange).also { bridge = it }.view },
-                update = { view ->
-                    if (view.theme != theme) view.theme = theme
-                    view.textSizeSp = textSizeSp
-                    bridge?.takeSession(revision)
-                },
-                modifier = Modifier.fillMaxSize(),
-            )
-            val current = bridge
-            // The arrow keys where a floating button would sit
-            if (portrait && current != null) {
-                ArrowPad(current.view, theme, Modifier.align(Alignment.BottomEnd).padding(Spacing.s))
-            }
-        }
-        val current = bridge
-        if (portrait && current != null) SymbolBar(current.view)
+    Box(modifier) {
+        AndroidView(
+            factory = { context ->
+                CodeBridge(context, session, ty, groups, onTextSizeChange, onTextChange).also { bridge = it; onView(it.view) }.view
+            },
+            update = { view ->
+                if (view.theme != theme) view.theme = theme
+                view.textSizeSp = textSizeSp
+                bridge?.takeSession(revision)
+            },
+            onRelease = { onView(null) },
+            modifier = Modifier.fillMaxSize(),
+        )
     }
     // ty's errors as marks in the code, as they come
     val current = bridge
@@ -120,6 +117,10 @@ fun CodeEditor(
         ty.state.map { it.diagnostics }.distinctUntilChanged().collect { current.showDiagnostics(it) }
     }
 }
+
+/** Landscape is for reading: the keyboard stays away there, so no keys for it either. */
+@Composable
+fun isPortrait(): Boolean = LocalConfiguration.current.orientation != Configuration.ORIENTATION_LANDSCAPE
 
 /** What each completion group is called in the list. */
 private val CompletionRanker.Group.title: Int
@@ -144,6 +145,7 @@ private class CodeBridge(
     private val ty: TyClient,
     private val groups: Map<CompletionRanker.Group, String>,
     onTextSizeChange: (Float) -> Unit,
+    private val onTextChange: (String) -> Unit,
 ) : CodeView.Listener {
 
     val view = CodeView(context).also {
@@ -168,7 +170,10 @@ private class CodeBridge(
         // While the keyboard composes a word, its text is provisional: no help
         val shown = session.onChange(input, assist = !view.isComposing)
         if (shown != input) push(shown)
-        if (shown.text != before) ty.updateText(shown.text)   // errors; suggestions are asked below
+        if (shown.text != before) {
+            ty.updateText(shown.text)   // errors; suggestions are asked below
+            onTextChange(shown.text)
+        }
         askTy(suggest = textChanged)
     }
 
@@ -243,6 +248,7 @@ private class CodeBridge(
         val state = session.pick(s)
         push(state)
         ty.updateText(state.text)
+        onTextChange(state.text)
         // "import ▮", "for ▮ in …": the next suggestions are useful right away
         askTy(suggest = true, force = s.insert.endsWith(" ") || s.cursorInInsert != null)
     }
@@ -298,55 +304,58 @@ private class CodeBridge(
 }
 
 /**
- * Keys a phone keyboard hides behind extra taps, right above it, and undo/redo.
- * A bracket or quote goes through the same help as typing it (pairs, typing over a closer).
+ * Keys a phone keyboard hides behind extra taps, for whichever field the page has ([target]).
+ * In the code a bracket or quote goes through the same help as typing it (pairs, typing over
+ * a closer). Undo and redo are in the top bar.
  */
 @Composable
-private fun SymbolBar(view: CodeView) {
-    val undo = stringResource(R.string.editor_undo)
-    val redo = stringResource(R.string.editor_redo)
+fun SymbolBar(target: KeyTarget, modifier: Modifier = Modifier) {
     val indent = stringResource(R.string.editor_indent)
     Row(
-        Modifier
+        modifier
             .fillMaxWidth()
             .horizontalScroll(rememberScrollState())
             .padding(vertical = Spacing.s),
         horizontalArrangement = Arrangement.spacedBy(Spacing.xs),
     ) {
-        BarKey("↶", undo) { view.undo() }
-        BarKey("↷", redo) { view.redo() }
-        BarKey("⇥", indent) { view.insert(EditorAssist.INDENT) }
-        for (key in SYMBOLS) BarKey(key) { view.insert(key) }
+        // An icon, not "⇥": the code font has no such glyph, and a fallback one came out smaller
+        BarKey(indent, { target.type(EditorAssist.INDENT) }) { color ->
+            Icon(Icons.AutoMirrored.Rounded.KeyboardTab, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+        }
+        for (key in SYMBOLS) {
+            BarKey(null, { target.type(key) }) { color -> Text(key, style = VoidMono.copy(fontSize = 16.sp), color = color) }
+        }
     }
 }
 
 private val SYMBOLS = listOf("(", ")", ":", "\"", "'", "[", "]", "{", "}", "=", ".", ",", "_", "#")
 
+/** One key: all the same size, whether a symbol or an icon is on it. */
 @Composable
-private fun BarKey(key: String, spoken: String? = null, onClick: () -> Unit) {
-    Text(
-        key,
-        style = VoidMono.copy(fontSize = 16.sp),
-        color = MaterialTheme.colorScheme.onSurface,
-        textAlign = TextAlign.Center,
-        modifier = Modifier
+private fun BarKey(spoken: String?, onClick: () -> Unit, face: @Composable (Color) -> Unit) {
+    Box(
+        Modifier
+            .size(width = KEY_WIDTH, height = KEY_HEIGHT)
             .clip(MaterialTheme.shapes.small)
             .background(MaterialTheme.colorScheme.surfaceContainerHigh)
             .clickable(onClick = onClick)
-            .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier)
-            .padding(horizontal = Spacing.m, vertical = Spacing.s),
-    )
+            .then(if (spoken != null) Modifier.semantics { contentDescription = spoken } else Modifier),
+        contentAlignment = Alignment.Center,
+    ) { face(MaterialTheme.colorScheme.onSurface) }
 }
 
+private val KEY_WIDTH = 40.dp
+private val KEY_HEIGHT = 40.dp
+
 /**
- * The arrow keys as a cross (up, left and right, down), in the editor's corner where
- * a floating button would be. Placed by arithmetic rather than rows: four round keys around a
+ * The arrow keys as a cross (up, left and right, down), in the page's corner where a floating
+ * button would be; they move the cursor of [target] (the code, the console's input). Placed by arithmetic rather than rows: four round keys around a
  * centre, each [ARROW_SHIFT] from it, so neighbours nearly touch along the diagonal.
  * The side of the centre a finger lands on is its key (no gaps to miss into); held,
  * it repeats. The whole pad takes its touches: none falls through into the code.
  */
 @Composable
-private fun ArrowPad(view: CodeView, theme: EditorTheme, modifier: Modifier) {
+fun ArrowPad(target: KeyTarget, theme: EditorTheme, modifier: Modifier = Modifier) {
     // In the editor's colours, not the app's: it sits on the code
     val text = Color(theme.text)
     val line = text.copy(alpha = 0.35f)
@@ -359,21 +368,21 @@ private fun ArrowPad(view: CodeView, theme: EditorTheme, modifier: Modifier) {
         modifier
             .size(ARROW_SHIFT * 2 + ARROW_KEY)
             .semantics { contentDescription = spoken }
-            .pointerInput(view) {
+            .pointerInput(target) {
                 coroutineScope {
                     awaitEachGesture {
                         val down = awaitFirstDown()
                         down.consume()
                         val code = arrowAt(down.position.x - size.width / 2f, down.position.y - size.height / 2f)
                         pressed = code
-                        // The cursor shows at once (it is drawn only in a focused editor);
+                        // The cursor shows at once (it is drawn only in a focused field);
                         // the keyboard stays as it is.
-                        if (!view.hasFocus()) view.requestFocus()
+                        target.focus()
                         val repeater = launch {
-                            view.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code))
+                            target.arrow(code)
                             delay(REPEAT_DELAY_MS)
                             while (true) {
-                                view.onKeyDown(code, KeyEvent(KeyEvent.ACTION_DOWN, code))
+                                target.arrow(code)
                                 delay(REPEAT_EVERY_MS)
                             }
                         }

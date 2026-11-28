@@ -817,6 +817,9 @@ class CodeView(context: Context) : View(context) {
     }
 
     override fun onDraw(canvas: Canvas) {
+        // drawColor() fills the whole canvas, and hosted in Compose that can be more than this
+        // view (the tabs above it in the same card): stay in bounds
+        canvas.clipRect(0, 0, width, height)
         if (zoom == 1f) return drawContent(canvas)
         // Long-press magnifier: the whole code grows around the finger.
         canvas.drawColor(theme.background)
