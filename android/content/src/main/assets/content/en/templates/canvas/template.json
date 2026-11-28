@@ -1,0 +1,11 @@
+{
+  "order": 2,
+  "icon": "canvas",
+  "title": "Canvas",
+  "about": "Draw shapes and move them: animations and games",
+  "name": "Canvas",
+  "intro": "canvas.open() gives you a surface to draw on. Draw a frame, show it with flip(), and again: that is an animation, at the phone's own pace.",
+  "files": {
+    "main.py": "main.py"
+  }
+}

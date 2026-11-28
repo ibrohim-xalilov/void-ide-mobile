@@ -56,6 +56,7 @@ dependencies {
     implementation(project(":editor"))
     implementation(project(":pytools"))
     implementation(project(":runner"))
+    implementation(project(":content"))
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.compose.material3)

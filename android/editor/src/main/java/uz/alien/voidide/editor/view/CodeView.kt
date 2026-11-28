@@ -161,6 +161,9 @@ class CodeView(context: Context) : View(context) {
         // Inclusive at both ends: the watcher keeps covering the whole text as it grows.
         buffer.setSpan(watcher, 0, 0, Spanned.SPAN_INCLUSIVE_INCLUSIVE)
         Selection.setSelection(buffer, 0)
+        // The one empty line it starts with is lexed too: an empty file (setText("") changes
+        // nothing, so no edit would do it) must draw
+        highlight.update(lines)
     }
 
     /** A line's tokens, or none when the text is not Python. */

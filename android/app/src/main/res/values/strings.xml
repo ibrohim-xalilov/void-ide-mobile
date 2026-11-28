@@ -27,8 +27,40 @@
 
     <!-- Projects -->
     <string name="projects_empty_title">No projects yet</string>
-    <string name="projects_empty_message">Start a new project, or open a sample and make it yours.</string>
+    <string name="projects_empty_message">Tap + to start one: a console program, a drawing, a bot or a web API.</string>
     <string name="projects_new">New project</string>
+    <!-- %1$s: when, in the phone's words ("5 minutes ago", "Yesterday") -->
+    <string name="projects_opened">Opened %1$s</string>
+    <!-- Opened less than a minute ago -->
+    <string name="projects_opened_now">Opened just now</string>
+    <string name="project_delete_title">Delete “%1$s”?</string>
+    <string name="project_delete_message">Its files go from this phone. This can\'t be undone.</string>
+
+    <!-- Dialogs -->
+    <string name="field_name">Name</string>
+    <string name="action_create">Create</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_rename">Rename</string>
+    <string name="action_delete">Delete</string>
+
+    <!-- The project's files (the workspace's drawer) -->
+    <string name="action_files">Files</string>
+    <string name="files_all_projects">All projects</string>
+    <string name="files_new_file">New file</string>
+    <string name="files_new_folder">New folder</string>
+    <!-- Where a new file may go: a path makes folders on the way -->
+    <string name="files_path_hint">e.g. helpers.py or app/models.py</string>
+    <string name="file_delete_title">Delete “%1$s”?</string>
+    <string name="folder_delete_message">Everything in this folder goes too. This can\'t be undone.</string>
+    <string name="file_delete_message">This can\'t be undone.</string>
+    <string name="files_none_open">No file is open. Pick one in ☰ Files.</string>
+    <string name="action_close_file">Close file</string>
+    <!-- Why a file action was refused -->
+    <string name="file_error_exists">“%1$s” is there already</string>
+    <string name="file_error_name">“%1$s” can\'t be a file name</string>
+    <string name="file_error_outside">“%1$s” is outside the project</string>
+    <string name="file_error_rename">Couldn\'t rename “%1$s”</string>
+    <string name="file_error_project">The project\'s own folder can\'t be deleted here</string>
 
     <!-- Samples -->
     <string name="samples_empty_title">Samples are on their way</string>

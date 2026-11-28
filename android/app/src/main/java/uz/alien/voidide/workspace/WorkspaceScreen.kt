@@ -23,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -35,6 +36,13 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import uz.alien.voidide.projects.ProjectException
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.material3.rememberDrawerState
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -86,8 +94,18 @@ import uz.alien.voidide.ui.theme.VoidTheme
 @Composable
 fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     val vm = appViewModel {
-        WorkspaceViewModel(it.settings, it.tyClient(it.scratchDir), it.formatter, it.runner, it.scratchDir)
+        WorkspaceViewModel(it.settings, it.projects, projectId, it::tyClient, it.formatter, it.runner)
     }
+    val project = vm.project
+    if (project == null) {
+        // Deleted meanwhile: nothing to show
+        LaunchedEffect(Unit) { onBack() }
+        return
+    }
+    val tree by vm.tree.collectAsStateWithLifecycle()
+    val openFiles by vm.openFiles.collectAsStateWithLifecycle()
+    val currentFile by vm.current.collectAsStateWithLifecycle()
+    val drawer = rememberDrawerState(DrawerValue.Closed)
     val textSize by vm.textSize.collectAsStateWithLifecycle()
     val revision by vm.revision.collectAsStateWithLifecycle()
     val status by vm.runner.status.collectAsStateWithLifecycle()
@@ -124,8 +142,9 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     val shown = result.takeIf { it in results } ?: ResultKind.Console
     val onCode = pager.onPage(CODE)
 
-    // The fields the workspace's own keys type into: the code, the console's input line
-    var codeView by remember { mutableStateOf<CodeView?>(null) }
+    // The fields the workspace's own keys type into: the shown file's code, the console's input line
+    val codeViews = remember { mutableStateMapOf<String, CodeView>() }
+    val codeView = currentFile?.let { codeViews[it] }
     val input = remember { TextFieldState() }
     val inputFocus = remember { FocusRequester() }
     val codeKeys = codeView?.let { remember(it) { CodeKeys(it) } }
@@ -164,11 +183,37 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     // A canvas just opened: that is what the program wants to be seen
     LaunchedEffect(canvas != null) { if (canvas != null) showResult(ResultKind.Canvas) }
     BackHandler(enabled = pager.currentPage == RESULTS) { showCode() }
+    BackHandler(enabled = drawer.isOpen) { scope.launch { drawer.close() } }
+    val leave = { keyboard?.hide(); onBack() }
     val keyboardUp = WindowInsets.isImeVisible
 
+    ModalNavigationDrawer(
+        drawerState = drawer,
+        // Closed, it opens from ☰ only: a swipe from the edge would fight scrolling the code
+        gesturesEnabled = drawer.isOpen,
+        drawerContent = {
+            ModalDrawerSheet {
+                FilesDrawer(
+                    projectName = project.name,
+                    tree = tree,
+                    current = currentFile,
+                    onOpen = { path -> vm.open(path); showCode(); scope.launch { drawer.close() } },
+                    onNewFile = { path -> vm.createFile(path); showCode(); scope.launch { drawer.close() } },
+                    onNewFolder = vm::createFolder,
+                    onRename = vm::rename,
+                    onDelete = vm::delete,
+                    onAllProjects = leave,
+                )
+            }
+        },
+    ) {
     VoidScaffold(
-        title = projectId,
-        onBack = { keyboard?.hide(); onBack() },
+        title = project.name,
+        navigationIcon = {
+            IconButton(onClick = { scope.launch { drawer.open() } }) {
+                Icon(Icons.Rounded.Menu, contentDescription = stringResource(R.string.action_files))
+            }
+        },
         actions = {
             IconButton(onClick = { target?.undo() }, enabled = target != null) {
                 Icon(Icons.AutoMirrored.Rounded.Undo, contentDescription = stringResource(R.string.editor_undo))
@@ -213,12 +258,12 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                     .background(Color(theme.currentLine)),
             ) {
                 WorkspaceTabs(
-                    files = listOf(vm.fileName),
-                    selectedFile = if (onCode) 0 else null,
+                    files = openFiles.map { it.substringAfterLast('/') },
+                    selectedFile = if (onCode) openFiles.indexOf(currentFile).takeIf { it >= 0 } else null,
                     results = results,
                     selectedResult = if (onCode) null else shown,
                     running = busy,
-                    onFile = { showCode() },
+                    onFile = { i -> vm.open(openFiles[i]); showCode() },
                     onResult = ::showResult,
                     tone = Color.Transparent,
                     selectedBackground = Color(theme.background),
@@ -246,20 +291,49 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                         modifier = Modifier.fillMaxSize().padding(SHEET_EDGE).clip(PAGE),
                     ) { page ->
                         if (page == CODE) {
-                            Box(Modifier.fillMaxSize()) {
-                                CodeEditor(
-                                    session = vm.session,
-                                    ty = vm.ty,
-                                    revision = revision,
-                                    theme = theme,
-                                    textSizeSp = textSize,
-                                    onTextSizeChange = vm::changeTextSize,
-                                    onTextChange = vm::onTextChange,
-                                    onView = { codeView = it },
-                                    modifier = Modifier.fillMaxSize(),
+                            if (openFiles.isEmpty()) {
+                                Text(
+                                    stringResource(R.string.files_none_open),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.padding(Spacing.l),
                                 )
-                                PageTools {
-                                    ToolButton(Icons.Outlined.AutoFixHigh, R.string.action_format, vm::format)
+                            } else {
+                                // One editor per open file, all alive (each keeps its undo and
+                                // scroll); the shown one by its tab, never by a swipe
+                                val files = rememberPagerState { openFiles.size }
+                                LaunchedEffect(currentFile, openFiles) {
+                                    openFiles.indexOf(currentFile).takeIf { it >= 0 }?.let { files.scrollToPage(it) }
+                                }
+                                HorizontalPager(
+                                    state = files,
+                                    userScrollEnabled = false,
+                                    beyondViewportPageCount = openFiles.size,
+                                    key = { openFiles[it] },
+                                    modifier = Modifier.fillMaxSize(),
+                                ) { i ->
+                                    val path = openFiles[i]
+                                    Box(Modifier.fillMaxSize()) {
+                                        CodeEditor(
+                                            session = vm.session(path),
+                                            ty = vm.ty,
+                                            python = vm.isPython(path),
+                                            revision = revision,
+                                            theme = theme,
+                                            textSizeSp = textSize,
+                                            onTextSizeChange = vm::changeTextSize,
+                                            onTextChange = { vm.onTextChange(path, it) },
+                                            onView = { view -> if (view != null) codeViews[path] = view else codeViews.remove(path) },
+                                            modifier = Modifier.fillMaxSize(),
+                                        )
+                                        // The file's tools: Format (Python), and × to close its tab
+                                        // (the tab row has no room for one)
+                                        PageTools {
+                                            if (vm.isPython(path)) {
+                                                ToolButton(Icons.Outlined.AutoFixHigh, R.string.action_format, vm::format)
+                                            }
+                                            ToolButton(Icons.Outlined.Close, R.string.action_close_file, { vm.close(path) })
+                                        }
+                                    }
                                 }
                             }
                         } else {
@@ -298,6 +372,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
             if (target != null && isPortrait()) SymbolBar(target)
             else Box(Modifier.padding(bottom = Spacing.xs))
         }
+    }
     }
 }
 
@@ -357,6 +432,16 @@ private fun Context.messageText(message: WorkspaceMessage): String = when (messa
         if (message.line != null) getString(R.string.format_failed_line, message.line, message.message)
         else getString(R.string.format_failed, message.message)
     is WorkspaceMessage.FormatUnavailable -> getString(R.string.format_failed, getString(message.reason.text))
+    is WorkspaceMessage.FileRefused -> getString(
+        when (message.reason) {
+            ProjectException.Reason.AlreadyExists -> R.string.file_error_exists
+            ProjectException.Reason.InvalidName -> R.string.file_error_name
+            ProjectException.Reason.OutsideProject -> R.string.file_error_outside
+            ProjectException.Reason.RenameFailed -> R.string.file_error_rename
+            ProjectException.Reason.ProjectFolder -> R.string.file_error_project
+        },
+        message.path,
+    )
 }
 
 /** Why a tool cannot be used, in words (the same for ty and ruff). */

@@ -1,0 +1,13 @@
+{
+  "order": 4,
+  "icon": "web",
+  "title": "Web API",
+  "about": "A FastAPI server with SQLite, right on the phone",
+  "name": "Web API",
+  "intro": "Your phone becomes a server: FastAPI answers on 127.0.0.1 and keeps its data in SQLite. Run it and open the 🌐 window: /docs lists every route to try.",
+  "files": {
+    "main.py": "main.py",
+    "database.py": "database.py",
+    ".env": "dot.env"
+  }
+}

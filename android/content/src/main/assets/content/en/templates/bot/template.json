@@ -1,0 +1,20 @@
+{
+  "order": 3,
+  "icon": "bot",
+  "title": "Telegram bot",
+  "about": "A bot that answers in Telegram (aiogram)",
+  "name": "Telegram bot",
+  "intro": "The bot runs on this phone while the app is open. In Telegram, @BotFather gives you a token for a new bot: paste it here, or later in the project's .env file.",
+  "ask": [
+    {
+      "key": "BOT_TOKEN",
+      "file": ".env",
+      "label": "Bot token",
+      "hint": "123456:ABC… from @BotFather"
+    }
+  ],
+  "files": {
+    "main.py": "main.py",
+    ".env": "dot.env"
+  }
+}

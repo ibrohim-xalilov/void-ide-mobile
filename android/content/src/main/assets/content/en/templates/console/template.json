@@ -1,0 +1,11 @@
+{
+  "order": 1,
+  "icon": "console",
+  "title": "Console",
+  "about": "print() and input(): a program that talks in text",
+  "name": "Console app",
+  "intro": "Your program prints with print() and asks with input(). You answer in the console, right where it asks, as in a terminal.",
+  "files": {
+    "main.py": "main.py"
+  }
+}

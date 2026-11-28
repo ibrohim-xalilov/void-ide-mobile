@@ -3,7 +3,9 @@ package uz.alien.voidide.workspace
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -11,49 +13,69 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import java.io.File
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uz.alien.voidide.editor.assist.EditSession
+import uz.alien.voidide.projects.EnvFile
+import uz.alien.voidide.projects.ProjectException
+import uz.alien.voidide.projects.ProjectStore
 import uz.alien.voidide.pytools.RuffFormatter
 import uz.alien.voidide.pytools.ToolUnavailable
 import uz.alien.voidide.pytools.TyClient
 import uz.alien.voidide.runner.PythonRunner
 import uz.alien.voidide.settings.SettingsRepository
+import java.io.File
 
 /** Something the screen tells the user once (a snackbar), not state. */
 sealed interface WorkspaceMessage {
     /** The code does not parse, so it cannot be formatted: ruff's own words. */
     data class FormatFailed(val message: String, val line: Int?) : WorkspaceMessage
     data class FormatUnavailable(val reason: ToolUnavailable) : WorkspaceMessage
+    /** A file action the project store refused. */
+    data class FileRefused(val reason: ProjectException.Reason, val path: String) : WorkspaceMessage
 }
 
 /**
- * One open workspace. For now a scratch file kept in memory while the screen lives, run in the
- * scratch folder, with ty's help and ruff's formatting: project files and saving come with the
- * project store.
+ * One open project: its files (open ones as tabs, each with its editing session), saved to disk
+ * a moment after each change, run from main.py with the project's .env, with ty's help and
+ * ruff's formatting.
  */
 class WorkspaceViewModel(
     private val settings: SettingsRepository,
-    /** Completions, signatures and errors for the open file; started here, closed with us. */
-    val ty: TyClient,
+    private val store: ProjectStore,
+    projectId: String,
+    tyFor: (File) -> TyClient,
     private val formatter: RuffFormatter,
     /** The app's runner: it outlives the workspace (a warm interpreter for the next Run). */
     val runner: PythonRunner,
-    /** Where the program runs: its files land there, and ty treats it as the project. */
-    private val projectDir: File,
 ) : ViewModel() {
 
-    /** The open file's name in its tab (projects bring several). */
-    val fileName = PythonRunner.FILENAME
+    /** The project, or null if it is gone (deleted meanwhile): the screen then goes back. */
+    val project: ProjectStore.Project? = store.get(projectId)?.let(store::touch)
+    private val dir: File = project?.dir ?: File(projectId)
 
-    /** The open document and its editing help; outlives the editor view (rotation). */
-    val session = EditSession(SCRATCH)
+    /** Completions, signatures and errors for the shown file; started here, closed with us. */
+    val ty: TyClient = tyFor(dir)
+
+    private val _tree = MutableStateFlow<List<ProjectStore.Node>>(emptyList())
+    val tree: StateFlow<List<ProjectStore.Node>> = _tree.asStateFlow()
+
+    private val _openFiles = MutableStateFlow<List<String>>(emptyList())
+    /** The files open as tabs (paths in the project). */
+    val openFiles: StateFlow<List<String>> = _openFiles.asStateFlow()
+
+    private val _current = MutableStateFlow<String?>(null)
+    /** The file shown on the code page. */
+    val current: StateFlow<String?> = _current.asStateFlow()
+
+    /** Each open file's text and editing help; outlives the editor views (rotation, tab switches). */
+    private val sessions = HashMap<String, EditSession>()
+    private val saveJobs = HashMap<String, Job>()
 
     /**
-     * Counts changes made to [session] from outside the editor (formatting): the editor then
-     * takes the session's text, as one undoable step.
+     * Counts changes made to a session from outside its editor (formatting, a traceback's line):
+     * the editors then take their session's text, as one undoable step.
      */
     private val _revision = MutableStateFlow(0)
     val revision: StateFlow<Int> = _revision.asStateFlow()
@@ -68,16 +90,28 @@ class WorkspaceViewModel(
 
     private var formatting = false
 
+    /**
+     * Lines sent before the program asked: each goes to the next input(), in order, of this run
+     * or the next one (as typing ahead in a terminal).
+     */
+    private val typedAhead = ArrayDeque<String>()
+
     init {
         viewModelScope.launch { _textSize.value = settings.editorTextSize.first() }
-        // ty reads the libraries' sources, which the runner puts on disk while it warms up
-        // (the first time ever): start ty after that, with errors as soon as it is up
-        viewModelScope.launch {
-            runner.status.first { it.phase != PythonRunner.Phase.Starting }
-            ty.start()
-            ty.updateText(session.state.text)
+        if (project != null) {
+            refreshTreeNow()
+            val first = ProjectStore.MAIN.takeIf { store.exists(project, it) }
+                ?: _tree.value.firstOrNull { !it.isDir && it.isText }?.path
+            first?.let(::open)
+            // ty reads the libraries' sources, which the runner puts on disk while it warms up
+            // (the first time ever): start ty after that, with errors as soon as it is up
+            viewModelScope.launch {
+                runner.status.first { it.phase != PythonRunner.Phase.Starting }
+                ty.start()
+                _current.value?.let(::showInTy)
+            }
+            sessions[ProjectStore.MAIN]?.let { onTextChange(ProjectStore.MAIN, it.state.text) }
         }
-        onTextChange(session.state.text)
         // The program asks: answer with what was typed ahead, if anything
         viewModelScope.launch {
             // Each time it starts waiting, once (not on every other change of the status)
@@ -87,19 +121,132 @@ class WorkspaceViewModel(
         }
     }
 
-    /** The code changed: the idle runner imports its heavy libraries ahead of the Run. */
-    fun onTextChange(text: String) {
-        runner.setPreloadHint(PythonRunner.heavyImports(text))
+    // --- Files -----------------------------------------------------------------
+
+    /** [path]'s session, read from disk the first time. */
+    fun session(path: String): EditSession = sessions.getOrPut(path) {
+        val text = project?.let { runCatching { store.read(it, path) }.getOrNull() }.orEmpty()
+        EditSession(text)
     }
 
-    /**
-     * Lines sent before the program asked: each goes to the next input(), in order, of this run
-     * or the next one (as typing ahead in a terminal).
-     */
-    private val typedAhead = ArrayDeque<String>()
+    fun isPython(path: String) = path.endsWith(".py")
 
+    /** Opens [path] as a tab (or shows its tab) on the code page. */
+    fun open(path: String) {
+        if (path !in _openFiles.value) _openFiles.value = _openFiles.value + path
+        session(path)
+        _current.value = path
+        showInTy(path)
+    }
+
+    /** Closes [path]'s tab, after saving it; the next tab (or the one before) is shown. */
+    fun close(path: String) {
+        val files = _openFiles.value
+        val at = files.indexOf(path).takeIf { it >= 0 } ?: return
+        saveNow(path)
+        sessions.remove(path)
+        _openFiles.value = files - path
+        if (_current.value == path) {
+            val next = _openFiles.value.getOrNull(at) ?: _openFiles.value.getOrNull(at - 1)
+            _current.value = next
+            next?.let(::showInTy)
+        }
+    }
+
+    /** The code changed in [path]'s editor: saved a moment later; main.py's heavy imports preload. */
+    fun onTextChange(path: String, text: String) {
+        if (path == ProjectStore.MAIN) runner.setPreloadHint(PythonRunner.heavyImports(text))
+        val p = project ?: return
+        saveJobs[path]?.cancel()
+        saveJobs[path] = viewModelScope.launch {
+            delay(SAVE_DELAY_MS)
+            withContext(Dispatchers.IO) { runCatching { store.write(p, path, text) } }
+        }
+    }
+
+    fun createFile(path: String) = fileAction {
+        val created = store.createFile(it, path)
+        refreshTreeNow()
+        open(created)
+    }
+
+    fun createFolder(path: String) = fileAction {
+        store.createFolder(it, path)
+        refreshTreeNow()
+    }
+
+    /** Renames [path]'s last part; open tabs under it follow. */
+    fun rename(path: String, newName: String) = fileAction { p ->
+        saveAll()
+        val renamed = store.renamePath(p, path, newName)
+        fun moved(old: String) = when {
+            old == path -> renamed
+            old.startsWith("$path/") -> renamed + old.removePrefix(path)
+            else -> old
+        }
+        sessions.keys.toList().forEach { old -> moved(old).takeIf { it != old }?.let { sessions[it] = sessions.remove(old)!! } }
+        _openFiles.value = _openFiles.value.map(::moved)
+        _current.value = _current.value?.let(::moved)
+        refreshTreeNow()
+        _current.value?.let(::showInTy)
+    }
+
+    /** Deletes [path] (a folder with all in it); its tabs close without saving. */
+    fun delete(path: String) = fileAction { p ->
+        fun under(file: String) = file == path || file.startsWith("$path/")
+        _openFiles.value.filter(::under).forEach { file ->
+            saveJobs.remove(file)?.cancel()
+            sessions.remove(file)
+        }
+        val wasShown = _current.value?.let(::under) == true
+        _openFiles.value = _openFiles.value.filterNot(::under)
+        if (wasShown) _current.value = _openFiles.value.firstOrNull()?.also(::showInTy)
+        store.deletePath(p, path)
+        refreshTreeNow()
+    }
+
+    private fun fileAction(action: (ProjectStore.Project) -> Unit) {
+        val p = project ?: return
+        try {
+            action(p)
+        } catch (e: ProjectException) {
+            _messages.trySend(WorkspaceMessage.FileRefused(e.reason, e.path))
+        }
+    }
+
+    private fun refreshTreeNow() {
+        project?.let { _tree.value = store.tree(it) }
+    }
+
+    /** ty follows the shown file: its completions and errors are for that one. */
+    private fun showInTy(path: String) {
+        val p = project ?: return
+        if (!isPython(path)) return
+        ty.openDocument(store.resolve(p, path))
+        ty.updateText(session(path).state.text)
+    }
+
+    private fun saveNow(path: String) {
+        val p = project ?: return
+        saveJobs.remove(path)?.cancel()
+        sessions[path]?.let { runCatching { store.write(p, path, it.state.text) } }
+    }
+
+    /** Every open file to disk now (before a run, a rename, leaving). */
+    private fun saveAll() = sessions.keys.toList().forEach(::saveNow)
+
+    // --- Running ----------------------------------------------------------------
+
+    /**
+     * Saves everything, then runs main.py (or, without one, the shown Python file) in the
+     * project's folder, with the values of its .env in os.environ.
+     */
     fun run() {
-        runner.run(session.state.text, cwd = projectDir)
+        val p = project ?: return
+        saveAll()
+        val entry = ProjectStore.MAIN.takeIf { store.exists(p, it) } ?: _current.value?.takeIf(::isPython) ?: return
+        val env = if (store.exists(p, ProjectStore.ENV)) EnvFile.parse(store.read(p, ProjectStore.ENV)) else emptyMap()
+        runner.run(session(entry).state.text, env = env, cwd = p.dir)
     }
 
     /** A line from the console's input: now if the program waits for it, else when it asks. */
@@ -110,8 +257,10 @@ class WorkspaceViewModel(
 
     fun stop() = runner.stop()
 
-    /** A traceback's "line N" was tapped: the cursor goes to the start of that line. */
+    /** A traceback's "line N" of main.py was tapped: its tab, the cursor at that line's start. */
     fun goToLine(line: Int) {
+        open(ProjectStore.MAIN)
+        val session = session(ProjectStore.MAIN)
         session.moveCursor(session.lineStart(line))
         _revision.value++
     }
@@ -125,10 +274,12 @@ class WorkspaceViewModel(
         viewModelScope.launch { settings.setEditorTextSize(sp) }
     }
 
-    /** Formats the whole file with ruff, keeping the cursor on the same code. */
+    /** Formats the shown Python file with ruff, keeping the cursor on the same code. */
     fun format() {
+        val path = _current.value?.takeIf(::isPython) ?: return
         if (formatting) return
         formatting = true
+        val session = session(path)
         val before = session.state
         viewModelScope.launch {
             try {
@@ -139,6 +290,7 @@ class WorkspaceViewModel(
                         if (session.state.text != before.text || outcome.text == before.text) return@launch
                         session.load(outcome.text, RuffFormatter.mapCursor(before.text, before.end, outcome.text))
                         ty.updateText(outcome.text)
+                        onTextChange(path, outcome.text)
                         _revision.value++
                     }
                     is RuffFormatter.Outcome.Failed -> _messages.send(WorkspaceMessage.FormatFailed(outcome.message, outcome.line))
@@ -151,18 +303,12 @@ class WorkspaceViewModel(
     }
 
     override fun onCleared() {
+        saveAll()
         ty.close()
     }
-}
 
-private val SCRATCH = """
-    |# A scratch file: press ▶ to run it.
-    |
-    |def greet(name: str = "world") -> str:
-    |  ""${'"'}Say hello.""${'"'}
-    |  return f"Hello, {name}!"
-    |
-    |
-    |name = input("Your name: ")
-    |print(greet(name))
-    |""".trimMargin()
+    private companion object {
+        /** Typing pauses this long and the file is on disk. */
+        const val SAVE_DELAY_MS = 400L
+    }
+}

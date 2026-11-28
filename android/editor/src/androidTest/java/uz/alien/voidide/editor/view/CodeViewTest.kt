@@ -25,6 +25,19 @@ class CodeViewTest {
     }
 
     @Test
+    fun anEmptyFileDraws() {
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val context = InstrumentationRegistry.getInstrumentation().targetContext
+            // A new file: setText("") changes nothing, yet its one empty line must draw
+            val view = CodeView(context).apply { setText("") }
+            render(view)
+            view.insert("x = 1")
+            assertEquals("x = 1", view.text)
+            render(view)
+        }
+    }
+
+    @Test
     fun doubleTapSelectsTheWordLikeOnALaptop() {
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
             val context = InstrumentationRegistry.getInstrumentation().targetContext

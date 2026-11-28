@@ -85,6 +85,8 @@ import kotlin.math.sin
 fun CodeEditor(
     session: EditSession,
     ty: TyClient,
+    /** A Python file: its colours and ty's help (an .env, a .txt: plain text, no help). */
+    python: Boolean,
     revision: Int,
     theme: EditorTheme,
     textSizeSp: Float,
@@ -100,10 +102,12 @@ fun CodeEditor(
         AndroidView(
             factory = { context ->
                 CodeBridge(context, session, ty, groups, onTextSizeChange, onTextChange).also { bridge = it; onView(it.view) }.view
+                    .also { it.python = python }
             },
             update = { view ->
                 if (view.theme != theme) view.theme = theme
                 view.textSizeSp = textSizeSp
+                view.python = python
                 bridge?.takeSession(revision)
             },
             onRelease = { onView(null) },
@@ -112,8 +116,8 @@ fun CodeEditor(
     }
     // ty's errors as marks in the code, as they come
     val current = bridge
-    LaunchedEffect(ty, current) {
-        if (current == null) return@LaunchedEffect
+    LaunchedEffect(ty, current, python) {
+        if (current == null || !python) return@LaunchedEffect
         ty.state.map { it.diagnostics }.distinctUntilChanged().collect { current.showDiagnostics(it) }
     }
 }
@@ -171,7 +175,7 @@ private class CodeBridge(
         val shown = session.onChange(input, assist = !view.isComposing)
         if (shown != input) push(shown)
         if (shown.text != before) {
-            ty.updateText(shown.text)   // errors; suggestions are asked below
+            if (view.python) ty.updateText(shown.text)   // errors; suggestions are asked below
             onTextChange(shown.text)
         }
         askTy(suggest = textChanged)
@@ -209,7 +213,7 @@ private class CodeBridge(
      * the call. [force]: a list even without a word (right after "import ", a template).
      */
     private fun askTy(suggest: Boolean, force: Boolean = false) {
-        if (view.selectionStart != view.selectionEnd) {
+        if (!view.python || view.selectionStart != view.selectionEnd) {
             view.hideSuggestions()
             view.hideSignature()
             return
