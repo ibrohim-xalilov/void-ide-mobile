@@ -81,6 +81,8 @@
     <string name="settings_version">Version</string>
     <string name="settings_license">Source code</string>
     <string name="settings_license_value">Open source, Apache License 2.0</string>
+    <string name="licenses_title">Open source licenses</string>
+    <string name="licenses_intro">Void IDE is open source, under the Apache License 2.0. It is built on these projects and ships their code; tap one for its license.</string>
     <string name="settings_design">Design system</string>
 
     <!-- Code editor: the keys over the keyboard and the arrow pad (spoken names) -->

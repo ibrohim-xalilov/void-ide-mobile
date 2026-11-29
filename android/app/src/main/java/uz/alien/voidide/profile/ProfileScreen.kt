@@ -39,11 +39,11 @@ import uz.alien.voidide.ui.theme.Spacing
 
 /** Profile tab: who, progress, and all settings (there is no separate settings page). */
 @Composable
-fun ProfileRoute(onOpenDesign: () -> Unit) {
+fun ProfileRoute(onOpenDesign: () -> Unit, onOpenLicenses: () -> Unit) {
     val app = LocalContext.current.applicationContext as Application
     val settings = appViewModel { SettingsViewModel(it.settings, app) }
     val state by settings.state.collectAsStateWithLifecycle()
-    ProfileScreen(settings = state, onThemeMode = settings::setThemeMode, onOpenDesign = onOpenDesign)
+    ProfileScreen(settings = state, onThemeMode = settings::setThemeMode, onOpenDesign = onOpenDesign, onOpenLicenses = onOpenLicenses)
 }
 
 /**
@@ -55,6 +55,7 @@ fun ProfileScreen(
     settings: SettingsUiState,
     onThemeMode: (ThemeMode) -> Unit,
     onOpenDesign: () -> Unit,
+    onOpenLicenses: () -> Unit,
 ) {
     VoidScaffold(title = stringResource(R.string.tab_profile)) { padding ->
         Column(
@@ -103,7 +104,7 @@ fun ProfileScreen(
             }
 
             HorizontalDivider(Modifier.padding(vertical = Spacing.s), color = MaterialTheme.colorScheme.outlineVariant)
-            SettingsSections(state = settings, onThemeMode = onThemeMode, onOpenDesign = onOpenDesign)
+            SettingsSections(state = settings, onThemeMode = onThemeMode, onOpenDesign = onOpenDesign, onOpenLicenses = onOpenLicenses)
         }
     }
 }

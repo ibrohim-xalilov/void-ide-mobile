@@ -66,6 +66,7 @@ fun ColumnScope.SettingsSections(
     state: SettingsUiState,
     onThemeMode: (ThemeMode) -> Unit,
     onOpenDesign: () -> Unit,
+    onOpenLicenses: () -> Unit,
 ) {
     SectionTitle(stringResource(R.string.settings_appearance))
     ThemeMode.entries.forEach { mode ->
@@ -90,6 +91,7 @@ fun ColumnScope.SettingsSections(
     SectionTitle(stringResource(R.string.settings_about))
     InfoRow(stringResource(R.string.settings_version), appVersion())
     InfoRow(stringResource(R.string.settings_license), stringResource(R.string.settings_license_value))
+    ClickRow(stringResource(R.string.licenses_title), onOpenLicenses)
     ClickRow(stringResource(R.string.settings_design), onOpenDesign)
 }
 

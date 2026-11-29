@@ -23,6 +23,7 @@ import uz.alien.voidide.R
 @Serializable data class WorkspaceRoute(val projectId: String)
 @Serializable data class TutorialRoute(val tutorialId: String)
 @Serializable data object DesignRoute
+@Serializable data object LicensesRoute
 
 /** The tabs, in pager order. */
 enum class TopLevel(@StringRes val label: Int, val icon: ImageVector) {

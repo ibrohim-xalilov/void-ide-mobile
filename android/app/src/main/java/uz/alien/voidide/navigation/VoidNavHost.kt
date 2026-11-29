@@ -12,6 +12,7 @@ import androidx.navigation.toRoute
 import uz.alien.voidide.R
 import uz.alien.voidide.tutorials.TutorialScreen
 import uz.alien.voidide.ui.components.VoidScaffold
+import uz.alien.voidide.settings.LicensesScreen
 import uz.alien.voidide.ui.theme.ThemeShowcase
 import uz.alien.voidide.workspace.WorkspaceRouteScreen
 
@@ -27,6 +28,7 @@ fun VoidAppShell(navController: NavHostController = rememberNavController()) {
                 onOpenProject = { navController.navigate(WorkspaceRoute(it)) },
                 onOpenTutorial = { navController.navigate(TutorialRoute(it)) },
                 onOpenDesign = { navController.navigate(DesignRoute) },
+                onOpenLicenses = { navController.navigate(LicensesRoute) },
             )
         }
         composable<WorkspaceRoute> { entry ->
@@ -35,6 +37,7 @@ fun VoidAppShell(navController: NavHostController = rememberNavController()) {
         composable<TutorialRoute> { entry ->
             TutorialScreen(tutorialId = entry.toRoute<TutorialRoute>().tutorialId, onBack = navController::popBackStack)
         }
+        composable<LicensesRoute> { LicensesScreen(onBack = navController::popBackStack) }
         composable<DesignRoute> {
             VoidScaffold(title = stringResource(R.string.settings_design), onBack = navController::popBackStack) { inner ->
                 ThemeShowcase(Modifier.padding(inner))

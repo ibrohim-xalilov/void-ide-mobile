@@ -26,6 +26,7 @@ fun TabsScreen(
     onOpenProject: (String) -> Unit,
     onOpenTutorial: (String) -> Unit,
     onOpenDesign: () -> Unit,
+    onOpenLicenses: () -> Unit,
 ) {
     val tabs = TopLevel.entries
     val pager = rememberPagerState { tabs.size }
@@ -59,7 +60,7 @@ fun TabsScreen(
                 TopLevel.PROJECTS -> ProjectsScreen(onOpenProject = onOpenProject)
                 TopLevel.SAMPLES -> SamplesScreen()
                 TopLevel.LEARN -> LearnScreen(onOpenTutorial = onOpenTutorial)
-                TopLevel.PROFILE -> ProfileRoute(onOpenDesign = onOpenDesign)
+                TopLevel.PROFILE -> ProfileRoute(onOpenDesign = onOpenDesign, onOpenLicenses = onOpenLicenses)
             }
         }
     }
