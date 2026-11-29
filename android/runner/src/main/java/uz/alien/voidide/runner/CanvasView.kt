@@ -34,6 +34,13 @@ class CanvasView(context: Context) : View(context), FrameSink {
         setShadowLayer(3f, 0f, 0f, Color.BLACK)
     }
 
+    /**
+     * Frames per second and draw time in the corner: a developer's measure, not the learner's
+     * (the app shows it in debug builds only).
+     */
+    var showStats: Boolean = false
+        set(value) { if (field != value) { field = value; invalidate() } }
+
     // HUD: measured over one-second windows, counting only newly drawn frames.
     private var windowStart = 0L
     private var windowFrames = 0
@@ -84,7 +91,7 @@ class CanvasView(context: Context) : View(context), FrameSink {
             updateHud(drawNanos)
             done((drawNanos / 1000).toInt())
         }
-        canvas.drawText(hudText, 8f, hudPaint.textSize + 6f, hudPaint)
+        if (showStats) canvas.drawText(hudText, 8f, hudPaint.textSize + 6f, hudPaint)
     }
 
     private fun drawCommands(canvas: Canvas, frame: ByteArray) {

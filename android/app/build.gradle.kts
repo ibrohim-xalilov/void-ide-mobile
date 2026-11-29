@@ -27,6 +27,12 @@ android {
     }
 
     buildTypes {
+        // Its own app next to the one from Play (uz.alien.voidide.debug, "Void IDE Debug"):
+        // installing it never replaces, nor wipes, the store version and its projects
+        debug {
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+        }
         release {
             optimization {
                 enable = true

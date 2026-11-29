@@ -290,7 +290,8 @@ private class ConsoleStyles(theme: EditorTheme) {
 fun CanvasPanel(runner: PythonRunner, size: PythonRunner.CanvasSize, onClose: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier) {
         AndroidView(
-            factory = { context -> CanvasView(context).also(runner::attachCanvas) },
+            // Its frame rate in the corner in debug builds only: a developer's measure
+            factory = { context -> CanvasView(context).also { it.showStats = context.isDebuggable(); runner.attachCanvas(it) } },
             update = { it.setLogicalSize(size.width, size.height) },
             onRelease = runner::detachCanvas,
             modifier = Modifier.fillMaxSize().clipToBounds(),
