@@ -32,18 +32,21 @@ import uz.alien.voidide.ui.theme.Spacing
 import uz.alien.voidide.ui.theme.VoidMono
 
 /**
- * input() while debugging on the code: the program's prompt and the answer's field, right by the
- * line that asks, so the learner answers without leaving the code. As small as its words; it grows
- * with the answer. Enter sends it.
+ * A line of the console on the code while debugging, right by the line it came from: what a
+ * step printed (for a moment, then it settles after that line), or input()'s prompt with the
+ * answer's field ([input] given), so the learner answers without leaving the code. As small as
+ * its words; the field grows with the answer. Enter sends it.
  */
 @Composable
-fun InputPeek(
-    prompt: PythonRunner.Line?,
+fun ConsolePeek(
+    line: PythonRunner.Line?,
     theme: EditorTheme,
-    input: TextFieldState,
-    inputFocus: FocusRequester,
-    onSend: () -> Unit,
     modifier: Modifier = Modifier,
+    /** After the line: how many more it printed, in words (empty: none). */
+    suffix: String = "",
+    input: TextFieldState? = null,
+    inputFocus: FocusRequester? = null,
+    onSend: () -> Unit = {},
 ) {
     Row(
         modifier
@@ -55,16 +58,24 @@ fun InputPeek(
     ) {
         // The console's own mark: what follows is the program's
         Text("›", style = VoidMono, color = Color(theme.cursor))
-        prompt?.let { Text(it.text, style = VoidMono, color = Color(theme.text), maxLines = 1, overflow = TextOverflow.Ellipsis) }
-        BasicTextField(
-            state = input,
-            lineLimits = TextFieldLineLimits.SingleLine,
-            textStyle = VoidMono.copy(color = Color(theme.colorOf(PythonLexer.Kind.FunctionDef)), fontWeight = FontWeight.Bold),
-            cursorBrush = SolidColor(Color(theme.cursor)),
-            keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Send),
-            onKeyboardAction = { onSend() },
-            // As wide as the answer (a little room to start); the row grows with it, up to the width
-            modifier = Modifier.weight(1f, fill = false).widthIn(min = 40.dp).width(IntrinsicSize.Min).focusRequester(inputFocus),
-        )
+        line?.let {
+            val err = it.spans.lastOrNull()?.stream == PythonRunner.Stream.Err
+            Text(it.text, style = VoidMono, color = Color(if (err) theme.error else theme.text), maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+        }
+        if (input != null) {
+            BasicTextField(
+                state = input,
+                lineLimits = TextFieldLineLimits.SingleLine,
+                textStyle = VoidMono.copy(color = Color(theme.colorOf(PythonLexer.Kind.FunctionDef)), fontWeight = FontWeight.Bold),
+                cursorBrush = SolidColor(Color(theme.cursor)),
+                keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Send),
+                onKeyboardAction = { onSend() },
+                // As wide as the answer (a little room to start); the row grows with it, up to the width
+                modifier = Modifier.weight(1f, fill = false).widthIn(min = 40.dp).width(IntrinsicSize.Min)
+                    .then(if (inputFocus != null) Modifier.focusRequester(inputFocus) else Modifier),
+            )
+        }
+        if (suffix.isNotEmpty()) Text(suffix, style = VoidMono, color = Color(theme.colorOf(PythonLexer.Kind.Comment)))
     }
 }

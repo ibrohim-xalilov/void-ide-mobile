@@ -1,5 +1,6 @@
 package uz.alien.voidide.workspace
 
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.unit.IntOffset
@@ -105,10 +106,10 @@ import uz.alien.voidide.ui.theme.VoidTheme
  * Debug is for reading, not typing: the keyboard goes when it starts and at every stop, and
  * comes only for input() (sending the answer puts it away again). Each stop shows its line in
  * the code with the variables' values, unless the step was taken on another page (the steps
- * replace the arrow keys, on every page): then that page stays. On the code, the last line a
- * step printed shows after the line that ran (not the one it stopped at: that is the next), and
- * input() is answered right under the line that asks ([InputPeek]); when the run ends, the
- * console shows all it printed.
+ * replace the arrow keys, on every page): then that page stays. On the code, a step that printed
+ * keeps the highlight on the line that ran for a moment, its last line of output under it, then
+ * moves on and leaves that output after the line; input() is answered right under the line
+ * that asks ([ConsolePeek]). When the run ends, the console shows all it printed.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -181,7 +182,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     val inputFocus = remember { FocusRequester() }
     val codeKeys = codeView?.let { remember(it) { CodeKeys(it) } }
     val inputKeys = remember { FieldKeys(input, inputFocus) }
-    // Debug asks for input() on the code itself (see InputPeek): its field, the same text
+    // Debug asks for input() on the code itself (see ConsolePeek): its field, the same text
     val peekFocus = remember { FocusRequester() }
     val peekKeys = remember { FieldKeys(input, peekFocus) }
     val askingOnCode = debugging && waiting && onCode
@@ -199,6 +200,11 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     fun showCode() = scope.launch { pager.animateScrollToPage(CODE) }
     /** The last Debug step was taken off the code (in the console, on the canvas): its stops stay there. */
     var stepsOffCode by remember { mutableStateOf(false) }
+    /**
+     * A step printed: for a moment the highlight stays on the line that ran (where the step was
+     * taken), with what it printed under it, then moves on to where it stopped.
+     */
+    var holding by remember { mutableStateOf(false) }
     // The console as it was when the current Debug step began: what came after is what it printed
     var stepFrom by remember { mutableIntStateOf(0) }
     var stepFromLast by remember { mutableStateOf<PythonRunner.Line?>(null) }
@@ -210,6 +216,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
         stepLine = pause?.let { p -> pausedFile?.let { it to p.line } }
     }
     fun step(step: PythonRunner.Step) {
+        holding = false
         stepsOffCode = !onCode
         markStep()
         vm.resume(step)
@@ -238,7 +245,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     LaunchedEffect(waiting) {
         if (!waiting) return@LaunchedEffect
         // Debug keeps the keyboard down, except for an answer; on the code it is typed right
-        // there (InputPeek, under the line that asks), elsewhere in the console
+        // there (ConsolePeek, under the line that asks), elsewhere in the console
         if (debugging && pager.currentPage == CODE) {
             delay(50)   // the field comes with this frame
             peekFocus.requestFocus()
@@ -263,6 +270,11 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
             keyboard?.hide()
             vm.showPaused(pausedFile)
             if (!stepsOffCode) showCode()
+            if (printed.isNotEmpty() && stepLine != null) {
+                holding = true
+                delay(OUTPUT_HOLD_MS)
+                holding = false
+            }
         }
     }
     // A canvas just opened: that is what the program wants to be seen
@@ -400,10 +412,11 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                         CodeEditor(
                                             breakpoints = breakpoints[path].orEmpty(),
                                             onBreakpointsChange = { vm.setBreakpoints(path, it) },
-                                            executionLine = pause?.line?.takeIf { pausedFile == path }?.minus(1),
+                                            executionLine = (if (holding) stepLine else pausedFile?.let { f -> pause?.let { f to it.line } })
+                                                ?.takeIf { it.first == path }?.second?.minus(1),
                                             debugValues = if (pausedFile == path) debugValues else emptyMap(),
                                             debugLines = if (pausedFile == path) debugLines else IntRange.EMPTY,
-                                            debugOutput = stepLine?.takeIf { it.first == path && pause != null }?.let { (_, line) ->
+                                            debugOutput = stepLine?.takeIf { it.first == path && pause != null && !holding }?.let { (_, line) ->
                                                 printed.lastOrNull()?.let { last ->
                                                     val more = printed.size - 1
                                                     DebugOutput(line - 1, last.text,
@@ -475,31 +488,29 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                     } else if (target != null && isPortrait()) {
                         ArrowPad(target, theme, Modifier.align(Alignment.BottomEnd).padding(Spacing.s))
                     }
-                    // input() while debugging: its prompt and the answer's field right under the line
-                    // that asks (over it when there is no room under it)
+                    // On the code, right under the line it came from: input()'s prompt and the answer's
+                    // field, or for a moment what a step printed
                     if (askingOnCode) {
-                        val asked = stepLine
-                        val view = asked?.first?.let { codeViews[it] } ?: codeView
-                        val density = LocalDensity.current
-                        var peekHeight by remember { mutableIntStateOf(0) }
-                        val y = remember(asked, view, peekHeight) {
-                            val v = view ?: return@remember null
-                            val line = (asked?.second ?: return@remember null) - 1
-                            val gap = with(density) { Spacing.xs.toPx() }
-                            val under = v.lineBottom(line) + gap
-                            (if (under + peekHeight <= v.height) under else v.lineTop(line) - gap - peekHeight).toInt()
+                        PeekUnder(stepLine?.let { codeViews[it.first] } ?: codeView, stepLine?.second) { place ->
+                            ConsolePeek(
+                                line = lines.lastOrNull()?.takeIf { it.note == null },
+                                theme = theme,
+                                input = input,
+                                inputFocus = peekFocus,
+                                onSend = ::send,
+                                modifier = place,
+                            )
                         }
-                        InputPeek(
-                            prompt = lines.lastOrNull()?.takeIf { it.note == null },
-                            theme = theme,
-                            input = input,
-                            inputFocus = peekFocus,
-                            onSend = ::send,
-                            modifier = Modifier
-                                .then(if (y != null) Modifier.offset { IntOffset(0, y) } else Modifier.align(Alignment.BottomStart))
-                                .onSizeChanged { peekHeight = it.height }
-                                .padding(horizontal = Spacing.s, vertical = 0.dp),
-                        )
+                    } else if (holding && onCode) {
+                        PeekUnder(stepLine?.let { codeViews[it.first] }, stepLine?.second) { place ->
+                            val more = printed.size - 1
+                            ConsolePeek(
+                                line = printed.lastOrNull(),
+                                theme = theme,
+                                suffix = if (more > 0) stringResource(R.string.debug_output_more, more) else "",
+                                modifier = place,
+                            )
+                        }
                     }
                 }
             }
@@ -556,6 +567,31 @@ private fun RunButton(onRun: (debug: Boolean) -> Unit) {
         }
     }
 }
+
+/**
+ * [content] right under [line] (from 1) of [view], or over it when there is no room under it;
+ * [content] gets the modifier that places it. No line yet: at the bottom.
+ */
+@Composable
+private fun BoxScope.PeekUnder(view: CodeView?, line: Int?, content: @Composable (Modifier) -> Unit) {
+    val density = LocalDensity.current
+    var height by remember { mutableIntStateOf(0) }
+    val y = remember(view, line, height) {
+        if (view == null || line == null) return@remember null
+        val gap = with(density) { Spacing.xs.toPx() }
+        val under = view.lineBottom(line - 1) + gap
+        (if (under + height <= view.height) under else view.lineTop(line - 1) - gap - height).toInt()
+    }
+    content(
+        Modifier
+            .then(if (y != null) Modifier.offset { IntOffset(0, y) } else Modifier.align(Alignment.BottomStart))
+            .onSizeChanged { height = it.height }
+            .padding(horizontal = Spacing.s),
+    )
+}
+
+/** How long a step's output shows under the line that printed it before the highlight moves on. */
+private const val OUTPUT_HOLD_MS = 1000L
 
 /** Debug builds: ⋮ with "Preview result windows" (made-up ones, to look at the layout). */
 @Composable
