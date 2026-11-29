@@ -96,6 +96,13 @@ class WorkspaceViewModel(
      */
     private val typedAhead = ArrayDeque<String>()
 
+    private val _breakpoints = MutableStateFlow<Map<String, Set<Int>>>(emptyMap())
+    /** Each file's breakpoints: lines from 0 (as the editor counts them). Kept while the project is open. */
+    val breakpoints: StateFlow<Map<String, Set<Int>>> = _breakpoints.asStateFlow()
+
+    /** The file the current Debug run started from: the runner calls it main.py. */
+    private var debugEntry: String? = null
+
     init {
         viewModelScope.launch { _textSize.value = settings.editorTextSize.first() }
         if (project != null) {
@@ -187,6 +194,7 @@ class WorkspaceViewModel(
         sessions.keys.toList().forEach { old -> moved(old).takeIf { it != old }?.let { sessions[it] = sessions.remove(old)!! } }
         _openFiles.value = _openFiles.value.map(::moved)
         _current.value = _current.value?.let(::moved)
+        _breakpoints.value = _breakpoints.value.mapKeys { (file, _) -> moved(file) }
         refreshTreeNow()
         _current.value?.let(::showInTy)
     }
@@ -200,6 +208,7 @@ class WorkspaceViewModel(
         }
         val wasShown = _current.value?.let(::under) == true
         _openFiles.value = _openFiles.value.filterNot(::under)
+        _breakpoints.value = _breakpoints.value.filterKeys { !under(it) }
         if (wasShown) _current.value = _openFiles.value.firstOrNull()?.also(::showInTy)
         store.deletePath(p, path)
         refreshTreeNow()
@@ -239,15 +248,36 @@ class WorkspaceViewModel(
 
     /**
      * Saves everything, then runs main.py (or, without one, the shown Python file) in the
-     * project's folder, with the values of its .env in os.environ.
+     * project's folder, with the values of its .env in os.environ. A [debug] run stops at the
+     * breakpoints (or at its first line when there are none): see [resume].
      */
-    fun run() {
+    fun run(debug: Boolean = false) {
         val p = project ?: return
         saveAll()
         val entry = ProjectStore.MAIN.takeIf { store.exists(p, it) } ?: _current.value?.takeIf(::isPython) ?: return
         val env = if (store.exists(p, ProjectStore.ENV)) EnvFile.parse(store.read(p, ProjectStore.ENV)) else emptyMap()
-        runner.run(session(entry).state.text, env = env, cwd = p.dir)
+        debugEntry = entry.takeIf { debug }
+        runner.run(session(entry).state.text, env = env, cwd = p.dir, breakpoints = if (debug) runnerBreakpoints(entry) else null)
     }
+
+    /** A paused Debug run goes on by [step], with the breakpoints as they are now. */
+    fun resume(step: PythonRunner.Step) {
+        runner.resume(step, runnerBreakpoints(debugEntry ?: ProjectStore.MAIN))
+    }
+
+    fun setBreakpoints(path: String, lines: Set<Int>) {
+        _breakpoints.value = if (lines.isEmpty()) _breakpoints.value - path else _breakpoints.value + (path to lines)
+    }
+
+    /** The project's file a Debug stop names: the runner calls the run file main.py. */
+    fun pausedFile(pause: PythonRunner.Pause): String =
+        if (pause.file == PythonRunner.FILENAME) debugEntry ?: ProjectStore.MAIN else pause.file
+
+    /** The breakpoints as the runner counts them: [entry] as main.py, lines from 1. */
+    private fun runnerBreakpoints(entry: String): Map<String, Set<Int>> =
+        _breakpoints.value.filterKeys(::isPython).entries.associate { (file, lines) ->
+            (if (file == entry) PythonRunner.FILENAME else file) to lines.mapTo(mutableSetOf()) { it + 1 }
+        }
 
     /** A line from the console's input: now if the program waits for it, else when it asks. */
     fun sendInput(line: String) {
@@ -257,10 +287,16 @@ class WorkspaceViewModel(
 
     fun stop() = runner.stop()
 
-    /** A traceback's "line N" of main.py was tapped: its tab, the cursor at that line's start. */
-    fun goToLine(line: Int) {
-        open(ProjectStore.MAIN)
-        val session = session(ProjectStore.MAIN)
+    /** A Debug stop or a call in its stack was tapped: [path]'s tab (the editor shows the stopped line itself). */
+    fun showPaused(path: String) {
+        if (project?.let { store.exists(it, path) } == true) open(path)
+    }
+
+    /** A traceback's "line N" (of main.py) or a call in a Debug stop's stack was tapped: its tab, the cursor at that line's start. */
+    fun goToLine(line: Int, path: String = ProjectStore.MAIN) {
+        if (project?.let { store.exists(it, path) } != true) return
+        open(path)
+        val session = session(path)
         session.moveCursor(session.lineStart(line))
         _revision.value++
     }

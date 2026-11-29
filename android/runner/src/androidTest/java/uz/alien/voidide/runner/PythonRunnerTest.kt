@@ -78,6 +78,44 @@ class PythonRunnerTest {
     }
 
     @Test
+    fun debugStopsAtBreakpoints_andSteps() {
+        val before = runner.status.value.completedRuns
+        runner.clearConsole()
+        val code = "def add(a, b):\n    s = a + b\n    return s\n\nx = 1\ny = add(x, 2)\nprint('y =', y)"
+        runner.run(code, breakpoints = mapOf(PythonRunner.FILENAME to setOf(6)))
+        awaitPhase(Phase.Paused)
+        var pause = runner.status.value.pause!!
+        assertEquals(6, pause.line)
+        assertEquals(listOf("x"), pause.locals.map { it.name })
+        assertEquals(null, pause.globals)
+
+        runner.resume(PythonRunner.Step.Into, mapOf(PythonRunner.FILENAME to setOf(6)))
+        await("in add") { runner.status.value.pause?.line == 2 }
+        pause = runner.status.value.pause!!
+        assertEquals(listOf("add", "<module>"), pause.stack.map { it.function })
+        assertEquals(listOf("a" to "1", "b" to "2"), pause.locals.map { it.name to it.value })
+        assertEquals(listOf("x"), pause.globals!!.map { it.name })
+
+        runner.resume(PythonRunner.Step.Out, emptyMap())
+        await("back in the module") { runner.status.value.pause?.line == 7 }
+        assertEquals("3", runner.status.value.pause!!.locals.first { it.name == "y" }.value)
+
+        runner.resume(PythonRunner.Step.Continue, emptyMap())
+        await("run finished") { runner.status.value.completedRuns > before }
+        assertFalse(runner.status.value.debugging)
+        assertTrue(consoleText(), consoleText().contains("y = 3"))
+    }
+
+    @Test
+    fun debugWithoutBreakpointsStopsAtTheFirstLine() {
+        runner.run("a = 1\nb = 2", breakpoints = emptyMap())
+        awaitPhase(Phase.Paused)
+        assertEquals(1, runner.status.value.pause!!.line)
+        runner.stop()
+        awaitPhase(Phase.Ready, timeoutMs = 15_000)
+    }
+
+    @Test
     fun stopKillsAnEndlessLoop_andTheNextRunWorks() {
         runner.run("while True:\n    pass")
         awaitPhase(Phase.Running)

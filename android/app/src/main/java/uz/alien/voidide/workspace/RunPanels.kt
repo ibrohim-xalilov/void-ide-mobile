@@ -202,11 +202,11 @@ fun ConsolePanel(
 
 /** The runner's notes in the user's language. */
 private class NoteTexts(
-    val started: String, val cancelled: String, val stopped: String, val finished: String,
+    val started: String, val debugStarted: String, val cancelled: String, val stopped: String, val finished: String,
     val crashed: String, val failed: String, val ms: String, val s: String,
 ) {
     fun of(note: Note): String = when (note) {
-        is Note.Started -> started.format(note.file)
+        is Note.Started -> (if (note.debug) debugStarted else started).format(note.file)
         Note.Cancelled -> cancelled
         Note.Stopped -> stopped
         is Note.Finished -> finished.format(note.exitCode, if (note.ms < 1000) ms.format(note.ms) else s.format(note.ms / 1000.0))
@@ -218,6 +218,7 @@ private class NoteTexts(
 @Composable
 private fun noteTexts() = NoteTexts(
     started = stringResource(R.string.console_started),
+    debugStarted = stringResource(R.string.console_debug_started),
     cancelled = stringResource(R.string.console_cancelled),
     stopped = stringResource(R.string.console_stopped),
     finished = stringResource(R.string.console_finished),

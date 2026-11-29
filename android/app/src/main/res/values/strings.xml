@@ -116,12 +116,22 @@
 
     <!-- Running the program: the console and its panels -->
     <string name="action_stop">Stop</string>
+    <!-- Run's long-press menu; a Debug run stops at breakpoints -->
+    <string name="action_debug">Debug</string>
+    <string name="run_more">More ways to run</string>
+    <string name="debug_continue">Continue</string>
+    <string name="debug_step_over">Step over</string>
+    <string name="debug_step_into">Step into</string>
+    <string name="debug_step_out">Step out</string>
+    <!-- After the last line a Debug step printed: how many more lines it printed -->
+    <string name="debug_output_more">+%1$d</string>
     <string name="action_clear_console">Clear console</string>
     <string name="action_reload">Reload</string>
     <string name="action_close">Close</string>
     <string name="console_empty">Press ▶ to run the code. What it prints shows up here.</string>
     <!-- The runner's own lines in the console -->
     <string name="console_started">▶ %1$s</string>
+    <string name="console_debug_started">▶ %1$s · Debug</string>
     <string name="console_cancelled">■ Cancelled</string>
     <string name="console_stopped">■ Stopped</string>
     <!-- %1$d: the exit code (0 means success), %2$s: how long it ran -->

@@ -1,5 +1,19 @@
 package uz.alien.voidide.workspace
 
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.platform.LocalDensity
+import kotlinx.coroutines.delay
+import androidx.compose.runtime.mutableIntStateOf
+import uz.alien.voidide.ui.components.VoidMenuItem
+import uz.alien.voidide.ui.components.VoidMenu
+import uz.alien.voidide.runner.PythonRunner
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.combinedClickable
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -27,8 +41,6 @@ import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -58,7 +70,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -77,6 +88,7 @@ import uz.alien.voidide.ui.theme.VoidTheme
  * The workspace of one project, full screen (no tab bar of the app).
  *
  * - The top bar has the workspace's tools: undo and redo (for the page's field), Run or Stop.
+ *   A long press on Run: Debug.
  * - One rounded card: the tab row on its tone, and under it a sheet in the editor's colours,
  *   its top corners rounded too, with one of two pages side by side, reached by the tabs only
  *   (a swipe would fight scrolling the code sideways): the open file's code (projects will open
@@ -89,6 +101,14 @@ import uz.alien.voidide.ui.theme.VoidTheme
  * the keyboard stays up. input() and a new canvas bring their window up; a traceback's line goes
  * back to the code. Back from the results goes to the code first. The sides are narrow (the top
  * bar keeps Android's own): the code needs the width.
+ *
+ * Debug is for reading, not typing: the keyboard goes when it starts and at every stop, and
+ * comes only for input() (sending the answer puts it away again). Each stop shows its line in
+ * the code with the variables' values, unless the step was taken on another page (the steps
+ * replace the arrow keys, on every page): then that page stays. On the code, the last line a
+ * step printed shows after the line that ran (not the one it stopped at: that is the next), and
+ * input() is answered right under the line that asks ([InputPeek]); when the run ends, the
+ * console shows all it printed.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -124,8 +144,20 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     // The editor's own palette, its day or night variant with the app
     val dark = VoidTheme.colors.isDark
     val theme = remember(dark) { EditorTheme.resolve(EditorTheme.DEFAULT, systemDark = dark) }
-    val busy = status.phase == Phase.Running || status.phase == Phase.WaitingInput
+    val busy = status.busy
     val waiting = status.phase == Phase.WaitingInput
+    val debugging = status.debugging
+    val pause = status.pause
+    val pausedFile = pause?.let(vm::pausedFile)
+    // The stop's variables (a function's own over the module's of the same name), and the lines
+    // they show after: the stopped function's, from its start to the stopped line
+    val debugValues = remember(pause) {
+        pause?.let { p ->
+            (p.globals.orEmpty() + p.locals).associate { it.name to CodeView.DebugValue(it.name, it.type, it.value) }
+        }.orEmpty()
+    }
+    val debugLines = pause?.let { p -> (p.stack.firstOrNull()?.firstLine ?: 1) - 1..p.line - 1 } ?: IntRange.EMPTY
+    val breakpoints by vm.breakpoints.collectAsStateWithLifecycle()
     val canvas = status.canvas
     val serverUrl = status.serverUrl
     var preview by rememberSaveable { mutableStateOf(false) }
@@ -149,7 +181,12 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     val inputFocus = remember { FocusRequester() }
     val codeKeys = codeView?.let { remember(it) { CodeKeys(it) } }
     val inputKeys = remember { FieldKeys(input, inputFocus) }
+    // Debug asks for input() on the code itself (see InputPeek): its field, the same text
+    val peekFocus = remember { FocusRequester() }
+    val peekKeys = remember { FieldKeys(input, peekFocus) }
+    val askingOnCode = debugging && waiting && onCode
     val target: KeyTarget? = when {
+        askingOnCode -> peekKeys
         onCode -> codeKeys
         shown == ResultKind.Console -> inputKeys
         else -> null
@@ -160,9 +197,33 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
         scope.launch { pager.animateScrollToPage(RESULTS) }
     }
     fun showCode() = scope.launch { pager.animateScrollToPage(CODE) }
+    /** The last Debug step was taken off the code (in the console, on the canvas): its stops stay there. */
+    var stepsOffCode by remember { mutableStateOf(false) }
+    // The console as it was when the current Debug step began: what came after is what it printed
+    var stepFrom by remember { mutableIntStateOf(0) }
+    var stepFromLast by remember { mutableStateOf<PythonRunner.Line?>(null) }
+    /** The file and line (from 1) the current step runs: where it was stopped when it was taken. */
+    var stepLine by remember { mutableStateOf<Pair<String, Int>?>(null) }
+    fun markStep() {
+        stepFrom = lines.size
+        stepFromLast = lines.lastOrNull()
+        stepLine = pause?.let { p -> pausedFile?.let { it to p.line } }
+    }
+    fun step(step: PythonRunner.Step) {
+        stepsOffCode = !onCode
+        markStep()
+        vm.resume(step)
+    }
+    /** The program's lines since the step began (a line it was still writing counts again). */
+    val printed = remember(lines, stepFrom, stepFromLast) {
+        val from = if (stepFrom > 0 && lines.getOrNull(stepFrom - 1) != stepFromLast) stepFrom - 1 else stepFrom
+        lines.drop(from.coerceIn(0, lines.size)).filter { it.note == null }
+    }
     fun send() {
         vm.sendInput(input.text.toString())
         input.clearText()
+        // Debug: the keyboard was up only for this answer; the program goes on to its next stop
+        if (debugging) keyboard?.hide()
     }
 
     // Run with the keyboard up: the console's cursor takes the focus once it is there (running)
@@ -175,9 +236,33 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     }
     // The program asks for input: the console, where the answer is typed
     LaunchedEffect(waiting) {
-        if (waiting) {
+        if (!waiting) return@LaunchedEffect
+        // Debug keeps the keyboard down, except for an answer; on the code it is typed right
+        // there (InputPeek, under the line that asks), elsewhere in the console
+        if (debugging && pager.currentPage == CODE) {
+            delay(50)   // the field comes with this frame
+            peekFocus.requestFocus()
+            keyboard?.show()
+        } else {
             showResult(ResultKind.Console)
             inputFocus.requestFocus()
+            if (debugging) keyboard?.show()
+        }
+    }
+    // A Debug run ended: its last output is in the console
+    var wasDebugging by remember { mutableStateOf(false) }
+    LaunchedEffect(debugging) {
+        if (wasDebugging && !debugging) showResult(ResultKind.Console)
+        wasDebugging = debugging
+    }
+    // Debug stopped at a line: its file's tab, and the code with the line and the values in it in
+    // view; a step taken in the console stays there (what is printed is what is watched).
+    // Debugging is reading, not typing: the keyboard stays down (it comes only for input())
+    LaunchedEffect(pause) {
+        if (pause != null && pausedFile != null) {
+            keyboard?.hide()
+            vm.showPaused(pausedFile)
+            if (!stepsOffCode) showCode()
         }
     }
     // A canvas just opened: that is what the program wants to be seen
@@ -226,16 +311,15 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                     Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.action_stop))
                 }
             } else {
-                // Run is the one orange control: the brand's signature on the main action
-                IconButton(onClick = {
-                    vm.run()
+                RunButton(onRun = { debug ->
+                    vm.run(debug)
+                    markStep()
                     showResult(ResultKind.Console)
-                    // The keyboard stays: it now types into the console instead of hiding
-                    if (keyboardUp) focusConsole = true
-                }) {
-                    Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.action_run),
-                        tint = VoidTheme.colors.brand)
-                }
+                    // The keyboard stays: it now types into the console instead of hiding. Debug is
+                    // for reading: the keyboard goes (it comes back for input())
+                    if (debug) keyboard?.hide() else if (keyboardUp) focusConsole = true
+                    stepsOffCode = false
+                })
             }
             if (remember { context.isDebuggable() }) PreviewMenu(preview, onToggle = { preview = !preview })
         },
@@ -314,6 +398,20 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                     val path = openFiles[i]
                                     Box(Modifier.fillMaxSize()) {
                                         CodeEditor(
+                                            breakpoints = breakpoints[path].orEmpty(),
+                                            onBreakpointsChange = { vm.setBreakpoints(path, it) },
+                                            executionLine = pause?.line?.takeIf { pausedFile == path }?.minus(1),
+                                            debugValues = if (pausedFile == path) debugValues else emptyMap(),
+                                            debugLines = if (pausedFile == path) debugLines else IntRange.EMPTY,
+                                            debugOutput = stepLine?.takeIf { it.first == path && pause != null }?.let { (_, line) ->
+                                                printed.lastOrNull()?.let { last ->
+                                                    val more = printed.size - 1
+                                                    DebugOutput(line - 1, last.text,
+                                                        if (more > 0) stringResource(R.string.debug_output_more, more) else "",
+                                                        last.spans.lastOrNull()?.stream == PythonRunner.Stream.Err)
+                                                }
+                                            },
+                                            onOutputTap = { showResult(ResultKind.Console) },
                                             session = vm.session(path),
                                             ty = vm.ty,
                                             python = vm.isPython(path),
@@ -326,8 +424,9 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                             modifier = Modifier.fillMaxSize(),
                                         )
                                         // The file's tools: Format (Python), and × to close its tab
-                                        // (the tab row has no room for one)
-                                        PageTools {
+                                        // (the tab row has no room for one). Not while debugging: the
+                                        // code is read then, its top lines with their values in full view
+                                        if (!debugging) PageTools {
                                             if (vm.isPython(path)) {
                                                 ToolButton(Icons.Outlined.AutoFixHigh, R.string.action_format, vm::format)
                                             }
@@ -364,8 +463,43 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                         }
                     }
                     // The arrow keys where a floating button would sit (landscape is for reading)
-                    if (target != null && isPortrait()) {
+                    // Debugging: the steps take their place, on every page (landscape too: they are
+                    // the only way to step). A step taken off the code keeps that page in view
+                    if (debugging) {
+                        DebugPad(
+                            paused = pause != null,
+                            theme = theme,
+                            onStep = ::step,
+                            modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.s),
+                        )
+                    } else if (target != null && isPortrait()) {
                         ArrowPad(target, theme, Modifier.align(Alignment.BottomEnd).padding(Spacing.s))
+                    }
+                    // input() while debugging: its prompt and the answer's field right under the line
+                    // that asks (over it when there is no room under it)
+                    if (askingOnCode) {
+                        val asked = stepLine
+                        val view = asked?.first?.let { codeViews[it] } ?: codeView
+                        val density = LocalDensity.current
+                        var peekHeight by remember { mutableIntStateOf(0) }
+                        val y = remember(asked, view, peekHeight) {
+                            val v = view ?: return@remember null
+                            val line = (asked?.second ?: return@remember null) - 1
+                            val gap = with(density) { Spacing.xs.toPx() }
+                            val under = v.lineBottom(line) + gap
+                            (if (under + peekHeight <= v.height) under else v.lineTop(line) - gap - peekHeight).toInt()
+                        }
+                        InputPeek(
+                            prompt = lines.lastOrNull()?.takeIf { it.note == null },
+                            theme = theme,
+                            input = input,
+                            inputFocus = peekFocus,
+                            onSend = ::send,
+                            modifier = Modifier
+                                .then(if (y != null) Modifier.offset { IntOffset(0, y) } else Modifier.align(Alignment.BottomStart))
+                                .onSizeChanged { peekHeight = it.height }
+                                .padding(horizontal = Spacing.s, vertical = 0.dp),
+                        )
                     }
                 }
             }
@@ -393,6 +527,36 @@ private fun ResultPage(
     }
 }
 
+/**
+ * Run, the one orange control (the brand's signature on the main action). A long press opens
+ * the other ways to run (Debug), so the top bar stays as small as it is.
+ */
+@Composable
+private fun RunButton(onRun: (debug: Boolean) -> Unit) {
+    var menu by remember { mutableStateOf(false) }
+    Box {
+        Box(
+            Modifier
+                .minimumInteractiveComponentSize()
+                .size(40.dp)
+                .clip(CircleShape)
+                .combinedClickable(
+                    onClickLabel = stringResource(R.string.action_run),
+                    onLongClickLabel = stringResource(R.string.run_more),
+                    onLongClick = { menu = true },
+                    onClick = { onRun(false) },
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Rounded.PlayArrow, contentDescription = stringResource(R.string.action_run), tint = VoidTheme.colors.brand)
+        }
+        // Not focusable: opening it must not take the keyboard away
+        VoidMenu(expanded = menu, onDismissRequest = { menu = false }, focusable = false) {
+            VoidMenuItem(stringResource(R.string.action_debug), onClick = { menu = false; onRun(true) }, icon = Icons.Outlined.BugReport)
+        }
+    }
+}
+
 /** Debug builds: ⋮ with "Preview result windows" (made-up ones, to look at the layout). */
 @Composable
 private fun PreviewMenu(on: Boolean, onToggle: () -> Unit) {
@@ -402,12 +566,9 @@ private fun PreviewMenu(on: Boolean, onToggle: () -> Unit) {
             Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more))
         }
         // Not focusable: opening it must not take the keyboard away
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }, properties = PopupProperties(focusable = false)) {
-            DropdownMenuItem(
-                // A developer's tool: not translated
-                text = { Text(if (on) "Hide previews" else "Preview result windows") },
-                onClick = { open = false; onToggle() },
-            )
+        VoidMenu(expanded = open, onDismissRequest = { open = false }, focusable = false) {
+            // A developer's tool: not translated
+            VoidMenuItem(if (on) "Hide previews" else "Preview result windows", onClick = { open = false; onToggle() })
         }
     }
 }

@@ -314,6 +314,60 @@ internal class InfoCard(private val anchor: View) {
 }
 
 /**
+ * A Debug stop's values in full: what the tapped name holds, or every value shown after the
+ * tapped line. Each is its name, its type, then the value; long ones scroll. It closes with the
+ * next tap in the code, a scroll, an edit or the next step.
+ */
+internal class ValueCard(private val anchor: View) {
+
+    data class Item(val name: String, val type: String, val value: String)
+
+    /** The theme's colours for the name, the type and the value (as the code colours them). */
+    data class Colors(val dark: Boolean, val name: Int, val type: Int, val value: Int)
+
+    private val popup = CodePopup(anchor)
+    private val d = anchor.resources.displayMetrics.density
+    private val column = LinearLayout(anchor.context).apply { orientation = LinearLayout.VERTICAL }
+    private val scroll = ScrollView(anchor.context).apply { addView(column) }
+
+    val isShowing: Boolean get() = popup.isShowing
+
+    fun dismiss() = popup.dismiss()
+
+    /** Under the row from [top] to [bottom] (over it when there is no room under it), from [x]. */
+    fun show(items: List<Item>, colors: Colors, x: Float, top: Float, bottom: Float) {
+        if (items.isEmpty()) return dismiss()
+        val dim = if (colors.dark) 0xFF9AA0A6.toInt() else 0xFF6B6F76.toInt()
+        column.removeAllViews()
+        for ((i, item) in items.withIndex()) {
+            val head = SpannableStringBuilder(item.name)
+            head.setSpan(ForegroundColorSpan(colors.name), 0, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            head.setSpan(StyleSpan(Typeface.BOLD), 0, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            val typeStart = head.length + 2
+            head.append("  ").append(item.type)
+            head.setSpan(ForegroundColorSpan(colors.type), typeStart, head.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            column.addView(text(head, dim).apply { if (i > 0) setPadding(0, (8 * d).toInt(), 0, 0) })
+            column.addView(text(item.value, colors.value))
+        }
+        column.setPadding((12 * d).toInt(), (8 * d).toInt(), (12 * d).toInt(), (8 * d).toInt())
+        scroll.background = popup.background(colors.dark)
+        val maxWidth = (anchor.width * 0.94f).toInt()
+        column.measure(View.MeasureSpec.makeMeasureSpec(maxWidth, View.MeasureSpec.AT_MOST), View.MeasureSpec.UNSPECIFIED)
+        val height = minOf(column.measuredHeight, (anchor.height * 0.45f).toInt())
+        val under = bottom + 4 * d
+        val y = if (under + height <= anchor.height) under else top - height - 4 * d
+        popup.show(scroll, x - 12 * d, y, column.measuredWidth, height)
+    }
+
+    private fun text(value: CharSequence, color: Int) = TextView(anchor.context).apply {
+        text = value
+        textSize = 13f
+        typeface = Typeface.MONOSPACE
+        setTextColor(color)
+    }
+}
+
+/**
  * The icon in front of a problem, drawn with shapes instead of an emoji (an emoji looks
  * different on every phone and ignores the theme): an error is a round badge with "!",
  * a warning a triangle with "!", in the colours of the wavy underlines.

@@ -18,6 +18,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 
@@ -32,7 +33,8 @@ import java.io.File
  */
 class PythonRunner(context: Context) {
 
-    enum class Phase { Starting, Ready, Running, WaitingInput, Failed }
+    /** [Paused]: a Debug run stopped at a line, see [Status.pause] and [resume]. */
+    enum class Phase { Starting, Ready, Running, WaitingInput, Paused, Failed }
 
     data class Status(
         val phase: Phase = Phase.Starting,
@@ -52,7 +54,45 @@ class PythonRunner(context: Context) {
         val preloadMs: Long? = null,
         /** The program serves HTTP here (seen in its output), e.g. "http://127.0.0.1:8000". */
         val serverUrl: String? = null,
+        /** The run is a Debug run (it stops at breakpoints), from its start until it ends. */
+        val debugging: Boolean = false,
+        /** Where a Debug run is stopped, while [phase] is [Phase.Paused]. */
+        val pause: Pause? = null,
+    ) {
+        /** A program is on: running, waiting for input, or stopped by the debugger. */
+        val busy: Boolean get() = phase == Phase.Running || phase == Phase.WaitingInput || phase == Phase.Paused
+    }
+
+    /**
+     * Where a Debug run stopped: [line] (from 1) of [file] (the project's name for it; the run
+     * program itself is [FILENAME]), the calls that led there (innermost first) and the
+     * variables: the function's own [locals] and, inside a function, the module's [globals].
+     */
+    data class Pause(
+        val file: String,
+        val line: Int,
+        val stack: List<StackFrame>,
+        val locals: List<Variable>,
+        val globals: List<Variable>?,
     )
+
+    /** A call on the stack: at [line] of [file], in [function] (which starts at [firstLine]; the module: 1). */
+    data class StackFrame(val file: String, val line: Int, val function: String, val firstLine: Int)
+
+    /** One variable: its [name], its type's name, and its value as Python shows it (up to 2000 characters). */
+    data class Variable(val name: String, val type: String, val value: String)
+
+    /** What a paused program does next. */
+    enum class Step(internal val wire: String) {
+        /** Run to the next breakpoint. */
+        Continue("continue"),
+        /** The next line of this function; the calls in it run through. */
+        Over("over"),
+        /** The next line run, also inside a function it calls. */
+        Into("step"),
+        /** Run until this function returns, then stop in its caller. */
+        Out("out"),
+    }
 
     data class CanvasSize(val width: Int, val height: Int)
 
@@ -63,8 +103,8 @@ class PythonRunner(context: Context) {
      * text: the app says them in the user's language.
      */
     sealed interface Note {
-        /** A run began; [file] is the program's name. */
-        data class Started(val file: String) : Note
+        /** A run began; [file] is the program's name. A Debug run stops at breakpoints. */
+        data class Started(val file: String, val debug: Boolean = false) : Note
         /** Stop before a waiting run could start. */
         data object Cancelled : Note
         data object Stopped : Note
@@ -101,6 +141,7 @@ class PythonRunner(context: Context) {
     private var pendingCode: String? = null
     private var pendingEnv: Map<String, String> = emptyMap()
     private var pendingCwd: File? = null
+    private var pendingDebug: String? = null
     private var preloadHint: List<String> = emptyList()
     private var frameSink: FrameSink? = null
     private var pendingFrame: Pair<Session, ByteArray>? = null   // arrived before a sink was attached
@@ -113,24 +154,49 @@ class PythonRunner(context: Context) {
         spawn()
     }
 
-    /** [env] is added to the program's os.environ (e.g. BOT_TOKEN, kept out of the code). */
     /**
      * Runs [code] as main.py in [cwd] (the project folder: its other files can
-     * be imported, and files it writes land there).
+     * be imported, and files it writes land there). [env] is added to the
+     * program's os.environ (e.g. BOT_TOKEN, kept out of the code).
+     *
+     * With [breakpoints] it is a Debug run: it stops at those lines (file -> lines from 1; the
+     * program itself is [FILENAME], the project's other files by their path in it), or at its
+     * first line when there are none. See [Phase.Paused] and [resume].
      */
-    fun run(code: String, env: Map<String, String> = emptyMap(), cwd: File? = null) = onMain {
+    fun run(
+        code: String,
+        env: Map<String, String> = emptyMap(),
+        cwd: File? = null,
+        breakpoints: Map<String, Set<Int>>? = null,
+    ) = onMain {
         if (closed) return@onMain
         val phase = _status.value.phase
-        if (phase == Phase.Running || phase == Phase.WaitingInput || pendingCode != null) return@onMain
-        note(Note.Started(FILENAME))
+        if (_status.value.busy || pendingCode != null) return@onMain
+        val debug = breakpoints?.let { JSONObject().put("breakpoints", breakpointsJson(it)).toString() }
+        note(Note.Started(FILENAME, debug = debug != null))
         pendingFrame = null
-        _status.update { it.copy(canvas = null, serverUrl = null) }
+        _status.update { it.copy(canvas = null, serverUrl = null, debugging = debug != null, pause = null) }
         val s = session
         when {
-            phase == Phase.Ready && s?.messenger != null -> startRun(s, code, env, cwd)
-            phase == Phase.Failed -> { pendingCode = code; pendingEnv = env; pendingCwd = cwd; recycle() }
-            else -> { pendingCode = code; pendingEnv = env; pendingCwd = cwd }   // runs once the warm-up finishes
+            phase == Phase.Ready && s?.messenger != null -> startRun(s, code, env, cwd, debug)
+            else -> {
+                pendingCode = code; pendingEnv = env; pendingCwd = cwd; pendingDebug = debug
+                if (phase == Phase.Failed) recycle()   // else it runs once the warm-up finishes
+            }
         }
+    }
+
+    /** A paused Debug run goes on by [step]; [breakpoints] as they are now (see [run]). */
+    fun resume(step: Step, breakpoints: Map<String, Set<Int>>) = onMain {
+        val s = session ?: return@onMain
+        if (_status.value.phase != Phase.Paused) return@onMain
+        _status.update { it.copy(phase = Phase.Running, pause = null) }
+        sendTo(s, Message.obtain(null, Protocol.MSG_RESUME).apply {
+            data = Bundle().apply {
+                putString(Protocol.KEY_STEP, step.wire)
+                putString(Protocol.KEY_BREAKPOINTS, breakpointsJson(breakpoints).toString())
+            }
+        })
     }
 
     fun sendInput(line: String) = onMain {
@@ -148,8 +214,7 @@ class PythonRunner(context: Context) {
             pendingCode = null
             note(Note.Cancelled)
         }
-        val phase = _status.value.phase
-        if (phase == Phase.Running || phase == Phase.WaitingInput) {
+        if (_status.value.busy) {
             note(Note.Stopped)
             recycle()
         }
@@ -217,7 +282,8 @@ class PythonRunner(context: Context) {
         _status.update {
             // A new process: whatever the last one served is gone.
             it.copy(phase = Phase.Starting, pid = null, error = null, serverUrl = null,
-                preloading = emptyList(), preloaded = emptyList(), preloadMs = null)
+                preloading = emptyList(), preloaded = emptyList(), preloadMs = null,
+                debugging = false, pause = null)
         }
         val bound = app.bindService(Intent(app, RunnerService::class.java), s, Context.BIND_AUTO_CREATE)
         if (!bound) fail("bindService failed")
@@ -227,7 +293,7 @@ class PythonRunner(context: Context) {
     private fun recycle() {
         val old = session
         session = null
-        _status.update { it.copy(phase = Phase.Starting, pid = null) }
+        _status.update { it.copy(phase = Phase.Starting, pid = null, debugging = false, pause = null) }
         if (old == null) return spawn()
         runCatching { app.unbindService(old) }
         val pid = old.pid.takeIf { it > 0 } ?: findRunnerPid() ?: return spawn()
@@ -255,13 +321,14 @@ class PythonRunner(context: Context) {
         _status.update { it.copy(phase = Phase.Failed, error = detail) }
     }
 
-    private fun startRun(s: Session, code: String, env: Map<String, String>, cwd: File?) {
+    private fun startRun(s: Session, code: String, env: Map<String, String>, cwd: File?, debug: String?) {
         _status.update { it.copy(phase = Phase.Running) }
         sendTo(s, Message.obtain(null, Protocol.MSG_RUN).apply {
             data = Bundle().apply {
                 putString(Protocol.KEY_CODE, code)
                 putString(Protocol.KEY_CWD, (cwd ?: defaultDir).path)
                 putString(Protocol.KEY_ENV, JSONObject(env).toString())
+                debug?.let { putString(Protocol.KEY_DEBUG, it) }
             }
         })
     }
@@ -288,7 +355,7 @@ class PythonRunner(context: Context) {
                         startupMs = SystemClock.elapsedRealtime() - spawnedAt,
                     )
                 }
-                pendingCode?.let { pendingCode = null; startRun(s, it, pendingEnv, pendingCwd) } ?: sendPreloadIfIdle()
+                pendingCode?.let { pendingCode = null; startRun(s, it, pendingEnv, pendingCwd, pendingDebug) } ?: sendPreloadIfIdle()
             }
             Protocol.MSG_FATAL -> fail(data.getString(Protocol.KEY_TEXT))
             Protocol.MSG_OUTPUT -> {
@@ -314,12 +381,21 @@ class PythonRunner(context: Context) {
                 }
             }
             Protocol.MSG_INPUT_REQUEST -> _status.update { it.copy(phase = Phase.WaitingInput) }
+            Protocol.MSG_PAUSED -> {
+                val pause = runCatching { parsePause(data.getString(Protocol.KEY_TEXT).orEmpty()) }.getOrNull()
+                // A stop the app cannot read: go on rather than hang
+                if (pause == null) sendTo(s, Message.obtain(null, Protocol.MSG_RESUME).also {
+                    it.data = Bundle().apply { putString(Protocol.KEY_STEP, Step.Continue.wire) }
+                })
+                else _status.update { it.copy(phase = Phase.Paused, pause = pause) }
+            }
             Protocol.MSG_FINISHED -> {
                 val exitCode = msg.arg1
                 val ms = data.getLong(Protocol.KEY_DURATION_MS)
                 note(Note.Finished(exitCode, ms))
                 _status.update {
-                    it.copy(lastRunMs = ms, lastExitCode = exitCode, completedRuns = it.completedRuns + 1)
+                    it.copy(lastRunMs = ms, lastExitCode = exitCode, completedRuns = it.completedRuns + 1,
+                        debugging = false, pause = null)
                 }
                 recycle()
             }
@@ -337,10 +413,7 @@ class PythonRunner(context: Context) {
 
     private fun onRunnerDied(s: Session) {
         if (session !== s) return
-        val phase = _status.value.phase
-        if (phase == Phase.Running || phase == Phase.WaitingInput) {
-            note(Note.Crashed)
-        }
+        if (_status.value.busy) note(Note.Crashed)
         recycle()
     }
 
@@ -422,6 +495,30 @@ class PythonRunner(context: Context) {
             LOG_INFO.containsMatchIn(line) -> ErrKind.Info
             LOG_WARNING.containsMatchIn(line) || PY_WARNING.containsMatchIn(line) -> ErrKind.Warning
             else -> ErrKind.Error
+        }
+
+        private fun breakpointsJson(breakpoints: Map<String, Set<Int>>) = JSONObject().apply {
+            for ((file, lines) in breakpoints) if (lines.isNotEmpty()) put(file, JSONArray(lines.sorted()))
+        }
+
+        /** A stop as void_runner.py describes it (see _Debugger._snapshot there). */
+        internal fun parsePause(json: String): Pause {
+            val o = JSONObject(json)
+            fun variables(a: JSONArray) = (0 until a.length()).map {
+                val v = a.getJSONArray(it)
+                Variable(v.getString(0), v.getString(1), v.getString(2))
+            }
+            val stack = o.getJSONArray("stack")
+            return Pause(
+                file = o.getString("file"),
+                line = o.getInt("line"),
+                stack = (0 until stack.length()).map {
+                    val f = stack.getJSONObject(it)
+                    StackFrame(f.getString("file"), f.getInt("line"), f.getString("function"), f.optInt("first_line", 1))
+                },
+                locals = variables(o.getJSONArray("locals")),
+                globals = o.optJSONArray("globals")?.let(::variables),
+            )
         }
 
         /** The address a server announced in [text], as the app can open it (loopback). */

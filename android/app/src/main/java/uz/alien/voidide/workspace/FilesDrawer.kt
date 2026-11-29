@@ -20,8 +20,6 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.outlined.InsertDriveFile
 import androidx.compose.material.icons.outlined.NoteAdd
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -39,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import uz.alien.voidide.ui.components.VoidMenuItem
+import uz.alien.voidide.ui.components.VoidMenu
 import uz.alien.voidide.R
 import uz.alien.voidide.projects.ProjectStore
 import uz.alien.voidide.ui.components.ConfirmDialog
@@ -176,12 +176,12 @@ private fun TreeRow(
             Icon(icon, contentDescription = null, tint = tint, modifier = Modifier.size(20.dp))
             Text(node.name, style = VoidMono, color = tint, maxLines = 1)
         }
-        DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+        VoidMenu(expanded = menu, onDismissRequest = { menu = false }) {
             if (node.isDir) {
-                DropdownMenuItem(text = { Text(stringResource(R.string.files_new_file)) }, onClick = { menu = false; onNewFileHere() })
+                VoidMenuItem(stringResource(R.string.files_new_file), onClick = { menu = false; onNewFileHere() })
             }
-            DropdownMenuItem(text = { Text(stringResource(R.string.action_rename)) }, onClick = { menu = false; onRename() })
-            DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = { menu = false; onDelete() })
+            VoidMenuItem(stringResource(R.string.action_rename), onClick = { menu = false; onRename() })
+            VoidMenuItem(stringResource(R.string.action_delete), onClick = { menu = false; onDelete() })
         }
     }
 }

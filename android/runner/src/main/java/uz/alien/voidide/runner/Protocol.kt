@@ -4,11 +4,12 @@ package uz.alien.voidide.runner
 internal object Protocol {
     // App -> runner
     const val MSG_HELLO = 1          // replyTo = app messenger
-    const val MSG_RUN = 2            // KEY_CODE, KEY_CWD, KEY_ENV
+    const val MSG_RUN = 2            // KEY_CODE, KEY_CWD, KEY_ENV, KEY_DEBUG (absent: a plain run)
     const val MSG_INPUT = 3          // KEY_TEXT: one line, without "\n"
     const val MSG_OUTPUT_ACK = 4     // one per MSG_OUTPUT received (flow control)
     const val MSG_FRAME_ACK = 5      // arg1 = draw time in µs (-1: not drawn); one per MSG_FRAME
     const val MSG_PRELOAD = 6        // KEY_MODULES: import these while idle, before the run
+    const val MSG_RESUME = 7         // KEY_STEP, KEY_BREAKPOINTS: the next step of a paused program
 
     // Runner -> app
     const val MSG_READY = 10         // arg1 = pid, KEY_PY_VERSION, KEY_WARMUP_MS
@@ -19,6 +20,7 @@ internal object Protocol {
     const val MSG_CANVAS_OPEN = 15   // arg1 = width, arg2 = height (logical pixels)
     const val MSG_FRAME = 16         // KEY_FRAME: packed draw commands, see python/canvas/__init__.py
     const val MSG_PRELOADED = 17     // KEY_MODULES, KEY_DURATION_MS
+    const val MSG_PAUSED = 18        // KEY_TEXT: JSON of the stop (see _Debugger._snapshot in void_runner.py)
 
     const val KEY_CODE = "code"
     const val KEY_CWD = "cwd"
@@ -30,6 +32,9 @@ internal object Protocol {
     const val KEY_DURATION_MS = "duration_ms"
     const val KEY_FRAME = "frame"
     const val KEY_MODULES = "modules"  // comma-separated module names
+    const val KEY_DEBUG = "debug"    // JSON: {"breakpoints": {"main.py": [3, 7]}}, lines from 1
+    const val KEY_STEP = "step"      // "continue" | "step" | "over" | "out"
+    const val KEY_BREAKPOINTS = "breakpoints"  // JSON: {"main.py": [3, 7]}
 
     /** OUTPUT messages the runner may send before it waits for an ACK. */
     const val OUTPUT_CREDITS = 4

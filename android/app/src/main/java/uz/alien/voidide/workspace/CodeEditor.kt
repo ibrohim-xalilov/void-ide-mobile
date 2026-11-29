@@ -95,6 +95,17 @@ fun CodeEditor(
     onTextChange: (String) -> Unit,
     onView: (CodeView?) -> Unit,
     modifier: Modifier = Modifier,
+    /** Lines (from 0) with a breakpoint; a tap on a line number changes them (Python files only). */
+    breakpoints: Set<Int> = emptySet(),
+    onBreakpointsChange: ((Set<Int>) -> Unit)? = null,
+    /** The line (from 0) a Debug run is stopped at in this file, or null. */
+    executionLine: Int? = null,
+    /** That stop's variables, shown after the lines (from 0) of [debugLines] that use them. */
+    debugValues: Map<String, CodeView.DebugValue> = emptyMap(),
+    debugLines: IntRange = IntRange.EMPTY,
+    /** What the last Debug step printed, after the line (from 0) it ran: see [CodeView.setDebugOutput]. */
+    debugOutput: DebugOutput? = null,
+    onOutputTap: () -> Unit = {},
 ) {
     var bridge by remember { mutableStateOf<CodeBridge?>(null) }
     val groups = CompletionRanker.Group.entries.associateWith { stringResource(it.title) }
@@ -109,6 +120,12 @@ fun CodeEditor(
                 view.textSizeSp = textSizeSp
                 view.python = python
                 bridge?.takeSession(revision)
+                view.breakpoints = breakpoints
+                view.onBreakpointsChanged = onBreakpointsChange?.takeIf { python }
+                view.executionLine = executionLine
+                view.setDebugValues(debugValues, debugLines)
+                view.setDebugOutput(debugOutput?.line, debugOutput?.text.orEmpty(), debugOutput?.more.orEmpty(), debugOutput?.error == true)
+                view.onOutputTapped = onOutputTap
             },
             onRelease = { onView(null) },
             modifier = Modifier.fillMaxSize(),
@@ -121,6 +138,9 @@ fun CodeEditor(
         ty.state.map { it.diagnostics }.distinctUntilChanged().collect { current.showDiagnostics(it) }
     }
 }
+
+/** What a Debug step printed: its last line [text] and [more] (how many before it, in words), after [line] (from 0). */
+data class DebugOutput(val line: Int, val text: String, val more: String, val error: Boolean)
 
 /** Landscape is for reading: the keyboard stays away there, so no keys for it either. */
 @Composable
@@ -440,8 +460,8 @@ private fun arrowAt(dx: Float, dy: Float): Int = when {
  * A key's diameter, and its centre's distance from the pad's: neighbours' centres are
  * SHIFT·√2 apart, a hair more than a diameter, so they nearly touch.
  */
-private val ARROW_KEY = 32.dp
-private val ARROW_SHIFT = 24.dp
+internal val ARROW_KEY = 32.dp
+internal val ARROW_SHIFT = 24.dp
 
 /** Like a laptop's key repeat: the first repeat after a pause, then about 20 a second. */
 private const val REPEAT_DELAY_MS = 400L

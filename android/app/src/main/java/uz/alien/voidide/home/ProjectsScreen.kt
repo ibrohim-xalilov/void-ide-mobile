@@ -14,8 +14,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FolderOpen
 import androidx.compose.material.icons.rounded.MoreVert
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -40,6 +38,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import uz.alien.voidide.ui.components.VoidMenuItem
+import uz.alien.voidide.ui.components.VoidMenu
 import uz.alien.voidide.R
 import uz.alien.voidide.content.ContentRepository
 import uz.alien.voidide.content.ProjectTemplate
@@ -211,9 +211,9 @@ private fun ProjectRow(project: ProjectStore.Project, onOpen: () -> Unit, onRena
                 IconButton(onClick = { menu = true }) {
                     Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more))
                 }
-                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                    DropdownMenuItem(text = { Text(stringResource(R.string.action_rename)) }, onClick = { menu = false; onRename() })
-                    DropdownMenuItem(text = { Text(stringResource(R.string.action_delete)) }, onClick = { menu = false; onDelete() })
+                VoidMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    VoidMenuItem(stringResource(R.string.action_rename), onClick = { menu = false; onRename() })
+                    VoidMenuItem(stringResource(R.string.action_delete), onClick = { menu = false; onDelete() })
                 }
             }
         }

@@ -4,6 +4,7 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.graphics.Canvas
+import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
@@ -126,6 +127,7 @@ class CodeView(context: Context) : View(context) {
 
         override fun onTextChanged(s: CharSequence, start: Int, before: Int, count: Int) {
             if (marks.isNotEmpty()) marks = shiftMarks(marks, start, before, count)
+            if (breakpoints.isNotEmpty() && !silent) shiftBreakpoints(start, removedText, s.subSequence(start, start + count))
             if (!silent && !replaying) {
                 val inserted = s.subSequence(start, start + count).toString()
                 val after = start + count
@@ -206,6 +208,7 @@ class CodeView(context: Context) : View(context) {
             if (changed) {
                 insertionHandle = false
                 menu.dismiss()
+                valueCard.dismiss()
                 // Typing changes what is wrong: the old errors leave the card (the signature stays).
                 card.setProblems(emptyList())
                 refreshCard()
@@ -350,6 +353,200 @@ class CodeView(context: Context) : View(context) {
         if (isWordChar(buffer[start])) while (start > 0 && isWordChar(buffer[start - 1])) start--
         return m.copy(start = start, end = end)
     }
+
+    // --- Debugging: breakpoints and the line the program is stopped at -----------------
+
+    /**
+     * Lines (from 0) with a breakpoint, drawn as a dot behind their number. With
+     * [onBreakpointsChanged] set, a tap on a line number sets or removes one there.
+     */
+    var breakpoints: Set<Int> = emptySet()
+        set(value) { if (field != value) { field = value; invalidate() } }
+
+    /** The user set or removed a breakpoint, or an edit moved them (lines added or removed above). */
+    var onBreakpointsChanged: ((Set<Int>) -> Unit)? = null
+
+    /** The line (from 0) a debugged program is stopped at: highlighted and scrolled into view. */
+    var executionLine: Int? = null
+        set(value) {
+            if (field == value) return
+            field = value
+            if (value != null) post { if (executionLine == value && value < lines.size) reveal(value, 0, SmartScroll.Cause.Navigate, lineChanged = true) }
+            invalidate()
+        }
+
+    /** A variable's value at a Debug stop: [value] as Python shows it (it may be long). */
+    data class DebugValue(val name: String, val type: String, val value: String)
+
+    private var debugValues: Map<String, DebugValue> = emptyMap()
+    private var debugLines: IntRange = IntRange.EMPTY
+    private val valueCard = ValueCard(this)
+    /** Where each line's values were drawn last (view coordinates): a tap there shows them in full. */
+    private val valueHits = ArrayList<Pair<RectF, List<DebugValue>>>()
+
+    /**
+     * The variables of a Debug stop (name -> value). Each line of [lines] (from 0: the stopped
+     * function's own, up to the stopped line) shows the values of the names it uses after its
+     * end, cut short; a tap on such a name, or on those values, shows them in full. Empty: none.
+     */
+    fun setDebugValues(values: Map<String, DebugValue>, lines: IntRange) {
+        valueCard.dismiss()
+        if (values == debugValues && lines == debugLines) return
+        debugValues = values
+        debugLines = if (values.isEmpty()) IntRange.EMPTY else lines
+        invalidate()
+    }
+
+    /** The values [line] uses, in the order its names come: those the stop has a value for. */
+    private fun valuesOf(line: Int): List<DebugValue> {
+        if (debugValues.isEmpty() || line !in debugLines || line >= lines.size) return emptyList()
+        val text = lines[line]
+        return tokens(line).asSequence()
+            .filter { it.kind == PythonLexer.Kind.Name || it.kind == PythonLexer.Kind.SelfName }
+            .mapNotNull { debugValues[text.substring(it.start, it.end)] }
+            .distinct().toList()
+    }
+
+    /** The name at [index] with a value of the stop, and where its word starts. */
+    private fun valueAt(index: Int): Pair<DebugValue, Int>? {
+        if (debugValues.isEmpty()) return null
+        val (line, offset) = position(index)
+        if (line !in debugLines) return null
+        val token = tokens(line).firstOrNull {
+            offset in it.start..it.end && (it.kind == PythonLexer.Kind.Name || it.kind == PythonLexer.Kind.SelfName)
+        } ?: return null
+        val value = debugValues[lines[line].substring(token.start, token.end)] ?: return null
+        return value to index(line, token.start)
+    }
+
+    private fun showValues(values: List<DebugValue>, x: Float, top: Float, bottom: Float) {
+        val t = theme
+        valueCard.show(values.map { ValueCard.Item(it.name, it.type, it.value) },
+            ValueCard.Colors(t.dark, t.text, t.colorOf(PythonLexer.Kind.ClassDef), t.colorOf(PythonLexer.Kind.Str)),
+            x, top, bottom)
+    }
+
+    /** The values after a line: "a = 1, b = 'Ali'", each cut short, the whole too. */
+    private fun valuesText(values: List<DebugValue>): String {
+        val text = values.joinToString(", ") { v ->
+            val one = v.value.replace('\n', ' ')
+            v.name + " = " + if (one.length > MAX_INLINE_VALUE) one.take(MAX_INLINE_VALUE - 1) + "…" else one
+        }
+        return if (text.length > MAX_INLINE_VALUES) text.take(MAX_INLINE_VALUES - 1) + "…" else text
+    }
+
+    private val valuePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { typeface = Typeface.MONOSPACE }
+
+    /** [values] after the row that ends a line, from [x]: faint, on a faint pill; remembered for taps. */
+    private fun drawValues(canvas: Canvas, values: List<DebugValue>, x: Float, top: Float): Float {
+        val t = theme
+        val text = valuesText(values)
+        valuePaint.textSize = paint.textSize * 0.9f
+        val w = valuePaint.measureText(text)
+        val pad = dp(6f)
+        val box = RectF(x, top + dp(2f), x + w + 2 * pad, top + rowHeight - dp(2f))
+        fillPaint.color = (t.lineNumber and 0x00FFFFFF) or 0x40000000
+        canvas.drawRoundRect(box, box.height() / 2, box.height() / 2, fillPaint)
+        valuePaint.color = t.currentLineNumber
+        val fm = valuePaint.fontMetrics
+        canvas.drawText(text, x + pad, box.centerY() - (fm.ascent + fm.descent) / 2, valuePaint)
+        valueHits += box to values
+        return box.right
+    }
+
+    // --- Debugging: what the last step printed, after the line that ran -------------
+
+    private var outputLine: Int? = null
+    private var outputText: String = ""
+    private var outputError = false
+    /** Where the output was drawn last (view coordinates): a tap there calls [onOutputTapped]. */
+    private var outputHit: RectF? = null
+
+    /** A tap on the shown output (the app opens its console). */
+    var onOutputTapped: (() -> Unit)? = null
+
+    /**
+     * What the last Debug step printed, after [line] (from 0: the line the step ran, not the one
+     * it stopped at, so it reads as that line's doing): [text] is its last line (cut short),
+     * [suffix] the app's note after it (how many lines came before). [error]: it went to stderr.
+     * Null [line]: none.
+     */
+    fun setDebugOutput(line: Int?, text: String, suffix: String, error: Boolean) {
+        val shown = if (line == null) "" else "› " + text.let {
+            if (it.length > MAX_INLINE_VALUES) it.take(MAX_INLINE_VALUES - 1) + "…" else it
+        } + if (suffix.isNotEmpty()) "  $suffix" else ""
+        if (line == outputLine && shown == outputText && error == outputError) return
+        outputLine = line
+        outputText = shown
+        outputError = error
+        invalidate()
+    }
+
+    /** The output after a line, from [x]: in the cursor's colour (the console's), on a faint pill. */
+    private fun drawOutput(canvas: Canvas, x: Float, top: Float) {
+        val t = theme
+        valuePaint.textSize = paint.textSize * 0.9f
+        val w = valuePaint.measureText(outputText)
+        val pad = dp(6f)
+        val box = RectF(x, top + dp(2f), x + w + 2 * pad, top + rowHeight - dp(2f))
+        val accent = if (outputError) t.error else t.cursor
+        fillPaint.color = (accent and 0x00FFFFFF) or 0x26000000
+        canvas.drawRoundRect(box, box.height() / 2, box.height() / 2, fillPaint)
+        valuePaint.color = if (outputError) t.error else t.text
+        val fm = valuePaint.fontMetrics
+        canvas.drawText(outputText, x + pad, box.centerY() - (fm.ascent + fm.descent) / 2, valuePaint)
+        outputHit = box
+    }
+
+    private fun toggleBreakpoint(line: Int) {
+        breakpoints = if (line in breakpoints) breakpoints - line else breakpoints + line
+        onBreakpointsChanged?.invoke(breakpoints)
+    }
+
+    /**
+     * Breakpoints stay with their code while lines are added or removed: an edit at [start]
+     * that took out [removed] and put in [inserted] moves the ones below it; a breakpoint on a
+     * removed line goes with it. Called before the lines are rebuilt (they are still the old ones).
+     */
+    private fun shiftBreakpoints(start: Int, removed: String, inserted: CharSequence) {
+        val r = removed.count { it == '\n' }
+        val i = inserted.count { it == '\n' }
+        if (r == 0 && i == 0) return
+        val (line, offset) = position(start)
+        // New lines typed at a line's very start push that line (and its breakpoint) down
+        val pushed = offset == 0 && r == 0
+        val moved = breakpoints.mapNotNullTo(mutableSetOf()) { b ->
+            when {
+                b < line || (b == line && !pushed) -> b
+                b <= line + r && b != line -> null
+                else -> b + i - r
+            }
+        }
+        if (moved != breakpoints) {
+            breakpoints = moved
+            onBreakpointsChanged?.invoke(moved)
+        }
+    }
+
+    /**
+     * Where [line] (from 0) is in the view now: the top of its first row, in view pixels (above
+     * 0 or past the height when it is scrolled out). The app keeps its own windows off it.
+     */
+    fun lineTop(line: Int): Float =
+        if (line in lines.indices) layout.rowOf(line, 0) * rowHeight - scrollYpx else -1f
+
+    /** The bottom of [line]'s last row, as [lineTop]. */
+    fun lineBottom(line: Int): Float =
+        if (line in lines.indices) (layout.rowOf(line, lines[line].length) + 1) * rowHeight - scrollYpx else -1f
+
+    /** The line shown at [y] (view pixels), or null below the last one. */
+    private fun lineAtY(y: Float): Int? {
+        val row = ((y + scrollYpx) / rowHeight).toInt()
+        return if (row in 0 until layout.rowCount) layout.lineOfRow(row).first else null
+    }
+
+    /** The stopped line's tone: the warning colour, faint. */
+    private fun executionTint(t: EditorTheme) = (t.warning and 0x00FFFFFF) or 0x40000000
 
     /** Suggestions in a list under the cursor's line; [onPick] gets the tapped row's index. */
     fun showSuggestions(rows: List<SuggestionRow>, onPick: (Int) -> Unit) {
@@ -740,6 +937,7 @@ class CodeView(context: Context) : View(context) {
             scrollXpx = nx
             scrollYpx = ny
             menu.dismiss()
+            valueCard.dismiss()
             movePopups()
             invalidate()
         }
@@ -840,6 +1038,8 @@ class CodeView(context: Context) : View(context) {
         val (cursorLine, cursorOffset) = position(selectionEnd)
         val brackets = if (selA == selB) BracketMatcher.find(lines, ::tokens, cursorLine, cursorOffset) else null
         val shift = if (wrap) 0f else scrollXpx
+        valueHits.clear()
+        outputHit = null
 
         // Code, clipped to its area (it scrolls sideways under the fixed line numbers).
         canvas.withClip(gutterWidth, 0f, width.toFloat(), height.toFloat()) {
@@ -847,7 +1047,10 @@ class CodeView(context: Context) : View(context) {
                 val top = row * rowHeight - scrollYpx
                 val (line, piece) = layout.lineOfRow(row)
                 val x0 = textLeft - shift + piece.indent
-                if (line == cursorLine && selA == selB) {
+                if (line == executionLine) {
+                    fillPaint.color = executionTint(t)
+                    canvas.drawRect(gutterWidth, top, width.toFloat(), top + rowHeight, fillPaint)
+                } else if (line == cursorLine && selA == selB) {
                     fillPaint.color = t.currentLine
                     canvas.drawRect(gutterWidth, top, width.toFloat(), top + rowHeight, fillPaint)
                 }
@@ -873,6 +1076,12 @@ class CodeView(context: Context) : View(context) {
                     }
                 }
                 drawRow(canvas, line, piece.start, piece.end, x0, top + baseline)
+                if (lastRowOfLine && (debugValues.isNotEmpty() || outputLine == line)) {
+                    var after = x0 + widths.of(lines[line], piece.start, piece.end) + 2 * charWidth
+                    val values = valuesOf(line)
+                    if (values.isNotEmpty()) after = drawValues(canvas, values, after, top) + charWidth
+                    if (outputLine == line) drawOutput(canvas, after, top)
+                }
                 if (marks.isNotEmpty()) drawMarks(canvas, line, piece.start, piece.end, x0, top + rowHeight - dp(3f))
                 // The keyboard's composing word, underlined.
                 val ca = BaseInputConnection.getComposingSpanStart(buffer)
@@ -916,9 +1125,26 @@ class CodeView(context: Context) : View(context) {
         paint.textAlign = Paint.Align.RIGHT
         for (row in first..last) {
             val (line, piece) = layout.lineOfRow(row)
+            val top = row * rowHeight - scrollYpx
+            if (line == executionLine) {
+                fillPaint.color = executionTint(t)
+                canvas.drawRect(0f, top, gutterWidth, top + rowHeight, fillPaint)
+            }
             if (piece.start != 0) continue
-            paint.color = if (line == cursorLine) t.currentLineNumber else t.lineNumber
-            canvas.drawText((line + 1).toString(), gutterWidth - dp(8f), row * rowHeight - scrollYpx + baseline, paint)
+            val breakpoint = line in breakpoints
+            if (breakpoint) {
+                // A pill of the error colour behind the number
+                fillPaint.color = t.error
+                val inset = dp(1f)
+                canvas.drawRoundRect(RectF(dp(4f), top + inset, gutterWidth - dp(3f), top + rowHeight - inset),
+                    rowHeight / 2, rowHeight / 2, fillPaint)
+            }
+            paint.color = when {
+                breakpoint -> Color.WHITE
+                line == executionLine || line == cursorLine -> t.currentLineNumber
+                else -> t.lineNumber
+            }
+            canvas.drawText((line + 1).toString(), gutterWidth - dp(8f), top + baseline, paint)
         }
         paint.textAlign = Paint.Align.LEFT
 
@@ -1041,6 +1267,32 @@ class CodeView(context: Context) : View(context) {
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
             menu.dismiss()
+            // A line number: its breakpoint on or off (the cursor and the keyboard stay as they are)
+            if (onBreakpointsChanged != null && e.x < textLeft) {
+                lineAtY(e.y)?.let(::toggleBreakpoint)
+                return true
+            }
+            // A Debug stop: a tap on a name with a value, or on the values after a line, shows
+            // them in full. Only that: the cursor and the keyboard stay as they are
+            outputHit?.takeIf { it.contains(e.x, e.y) && onOutputTapped != null }?.let {
+                onOutputTapped?.invoke()
+                return true
+            }
+            if (debugValues.isNotEmpty()) {
+                val wasShowing = valueCard.isShowing
+                valueCard.dismiss()
+                valueHits.firstOrNull { it.first.contains(e.x, e.y) }?.let { (box, values) ->
+                    showValues(values, box.left, box.top, box.bottom)
+                    return true
+                }
+                valueAt(indexAt(e.x, e.y))?.let { (value, start) ->
+                    val (x, bottom) = screenPoint(start)
+                    showValues(listOf(value), x, bottom - rowHeight, bottom)
+                    return true
+                }
+                // A tap that only closed the card does nothing else
+                if (wasShowing) return true
+            }
             // Keyboard hidden: this tap only brings the keyboard back; the cursor does not move.
             // Why: someone who wants to type taps the code anywhere just to get the keyboard,
             // often far from where they were working. Moving the cursor there would make them
@@ -1063,6 +1315,8 @@ class CodeView(context: Context) : View(context) {
         }
 
         override fun onDoubleTap(e: MotionEvent): Boolean {
+            // Two quick taps on a line number are two taps there (the first one was handled)
+            if (onBreakpointsChanged != null && e.x < textLeft) return true
             selectWordAt(indexAt(e.x, e.y))
             showKeyboard()
             post { showMenu() }
@@ -1431,6 +1685,9 @@ class CodeView(context: Context) : View(context) {
     companion object {
         const val MIN_SP = 9f
         const val MAX_SP = 28f
+        /** After a line, a value is cut at this many characters, all its values together at the next. */
+        private const val MAX_INLINE_VALUE = 24
+        private const val MAX_INLINE_VALUES = 64
         private const val LINE_SPACING = 1.35f
         private const val SCROLL_ANIMATION_MS = 160
         private const val BLINK_MS = 500L

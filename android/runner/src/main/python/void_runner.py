@@ -179,8 +179,146 @@ def preload(modules):
                 pass
 
 
-def run(code, cwd, env_json, bridge):
-    """Executes ``code`` as main.py in ``cwd``. Returns the exit code."""
+class _Debugger:
+    """Debug in the app: stops the program at breakpoints and steps through it.
+
+    Only the project's own files are traced (main.py and the files next to it),
+    and only on the main thread: libraries run at full speed. At a stop the
+    current place, the call stack and the variables go to the app, and the
+    program waits in ``bridge.pause()`` until the user picks the next step.
+    The reply carries the breakpoints as they are now, so ones set or removed
+    while stopped count from the next step on.
+
+    Steps (the app's words for them in brackets):
+      "continue"  run to the next breakpoint (Continue)
+      "step"      stop at the next line run, also inside a called function (Step into)
+      "over"      the next line of this function; calls run through (Step over)
+      "out"       run until this function returns, stop in its caller (Step out)
+    """
+
+    MAX_VARIABLES = 200
+    # The app shows a value cut short after the line that uses it, and in full
+    # when it is tapped: "full" up to these limits (a stop must stay well under
+    # Binder's 1 MB, and a huge list is not readable on a phone anyway).
+    MAX_VALUE = 2000
+    MAX_ITEMS = 100
+
+    def __init__(self, bridge, output, cwd, breakpoints):
+        self._bridge = bridge
+        self._output = output
+        self._root = os.path.abspath(cwd) + os.sep
+        self._names = {}
+        self._breaks = _breakpoints(breakpoints)
+        # No breakpoint anywhere: stop at the first line, or Debug would just run
+        self._mode = "continue" if any(self._breaks.values()) else "step"
+        self._frame = None   # where "over" and "out" began
+
+    def _name(self, filename):
+        """The project's name for a code file ("main.py", "lib/util.py"), or
+        None for anything else (libraries, frozen modules, <string>)."""
+        try:
+            return self._names[filename]
+        except KeyError:
+            pass
+        name = None
+        if filename == FILENAME:
+            name = FILENAME
+        elif not filename.startswith("<") and filename.endswith(".py"):
+            path = os.path.abspath(filename)
+            if path.startswith(self._root):
+                name = path[len(self._root):].replace(os.sep, "/")
+        self._names[filename] = name
+        return name
+
+    def trace(self, frame, event, arg):
+        # Called for every new frame: only the project's own get the line tracer.
+        if self._name(frame.f_code.co_filename) is None:
+            return None
+        return self._local
+
+    def _local(self, frame, event, arg):
+        if event == "line":
+            if self._should_stop(frame):
+                self._pause(frame)
+        elif event == "return" and frame is self._frame:
+            # The function "over" or "out" was in has returned: the next line run
+            # (in its caller) is where it stops.
+            self._mode, self._frame = "step", None
+        return self._local
+
+    def _should_stop(self, frame):
+        if frame.f_lineno in self._breaks.get(self._name(frame.f_code.co_filename), ()):
+            return True
+        if self._mode == "step":
+            return True
+        return self._mode == "over" and frame is self._frame
+
+    def _pause(self, frame):
+        # What was printed before this line must be visible while stopped.
+        self._output.flush()
+        # While this tracer runs Python does not trace, so a variable's own
+        # __repr__ (user code) cannot stop the program here a second time.
+        reply = str(self._bridge.pause(json.dumps(self._snapshot(frame))))
+        command, _, breaks = reply.partition("\n")
+        self._breaks = _breakpoints(json.loads(breaks or "{}"))
+        self._mode = command if command in ("continue", "step", "over", "out") else "continue"
+        self._frame = frame if self._mode in ("over", "out") else None
+
+    def _snapshot(self, frame):
+        stack = []
+        f = frame
+        while f is not None:
+            name = self._name(f.f_code.co_filename)
+            if name is not None:
+                stack.append({"file": name, "line": f.f_lineno, "function": f.f_code.co_name,
+                              "first_line": f.f_code.co_firstlineno})
+            f = f.f_back
+        data = {
+            "file": self._name(frame.f_code.co_filename),
+            "line": frame.f_lineno,
+            "stack": stack,
+            "locals": self._variables(frame.f_locals),
+        }
+        # In a function its own names come first; the module's are shown apart.
+        if frame.f_code.co_name != "<module>":
+            data["globals"] = self._variables(frame.f_globals)
+        return data
+
+    def _variables(self, names):
+        import reprlib
+        import types
+        short = reprlib.Repr()
+        short.maxstring = short.maxother = short.maxlong = self.MAX_VALUE
+        short.maxlist = short.maxtuple = short.maxdict = short.maxset = short.maxfrozenset = short.maxdeque = self.MAX_ITEMS
+        short.maxlevel = 4
+        skip = (types.ModuleType, types.FunctionType, types.BuiltinFunctionType, type)
+        result = []
+        for name, value in list(names.items()):
+            # The learner's own data: not dunders, imports, functions or classes
+            if name.startswith("__") or isinstance(value, skip):
+                continue
+            try:
+                text = short.repr(value)
+            except BaseException as e:
+                text = "<%s>" % type(e).__name__
+            if len(text) > self.MAX_VALUE:
+                text = text[:self.MAX_VALUE] + "..."
+            result.append([name, type(value).__name__, text])
+            if len(result) >= self.MAX_VARIABLES:
+                break
+        return result
+
+
+def _breakpoints(raw):
+    """{"main.py": [3, 7]} -> {"main.py": {3, 7}}"""
+    return {name: set(lines) for name, lines in (raw or {}).items()}
+
+
+def run(code, cwd, env_json, bridge, debug_json=None):
+    """Executes ``code`` as main.py in ``cwd``. Returns the exit code.
+
+    With ``debug_json`` ({"breakpoints": {"main.py": [3, 7]}}) it runs under
+    the debugger (see _Debugger); lines are counted from 1."""
     # Runs on the thread that started Python, which Python treats as the main
     # thread: signal handlers work, so aiogram's start_polling() needs no tweaks.
     os.environ.update(json.loads(env_json))
@@ -206,7 +344,16 @@ def run(code, cwd, env_json, bridge):
     exit_code = 0
     try:
         program = compile(code, FILENAME, "exec")
-        exec(program, {"__name__": "__main__", "__file__": FILENAME, "__builtins__": builtins})
+        names = {"__name__": "__main__", "__file__": FILENAME, "__builtins__": builtins}
+        if debug_json:
+            debugger = _Debugger(bridge, output, cwd, json.loads(debug_json).get("breakpoints"))
+            sys.settrace(debugger.trace)
+            try:
+                exec(program, names)
+            finally:
+                sys.settrace(None)
+        else:
+            exec(program, names)
         _join_user_threads(threads_before)
     except SystemExit as e:
         exit_code = _exit_code(e)

@@ -29,11 +29,12 @@ import java.util.concurrent.atomic.AtomicInteger
 class RunnerService : Service() {
 
     private sealed interface Command
-    private class RunRequest(val code: String, val cwd: String, val envJson: String) : Command
+    private class RunRequest(val code: String, val cwd: String, val envJson: String, val debugJson: String?) : Command
     private class Preload(val modules: String) : Command
 
     private val commands = LinkedBlockingQueue<Command>()
     private val inputQueue = LinkedBlockingQueue<String>()
+    private val resumeQueue = LinkedBlockingQueue<String>()
     private val outputCredits = Semaphore(Protocol.OUTPUT_CREDITS)
     private val frameCredits = Semaphore(Protocol.FRAME_CREDITS)
     private val lastDrawMicros = AtomicInteger(-1)
@@ -63,7 +64,11 @@ class RunnerService : Service() {
                     code = msg.data.getString(Protocol.KEY_CODE).orEmpty(),
                     cwd = msg.data.getString(Protocol.KEY_CWD) ?: filesDir.path,
                     envJson = msg.data.getString(Protocol.KEY_ENV) ?: "{}",
+                    debugJson = msg.data.getString(Protocol.KEY_DEBUG),
                 )
+            )
+            Protocol.MSG_RESUME -> resumeQueue.offer(
+                msg.data.getString(Protocol.KEY_STEP).orEmpty() + "\n" + (msg.data.getString(Protocol.KEY_BREAKPOINTS) ?: "{}")
             )
             Protocol.MSG_INPUT -> inputQueue.offer(msg.data.getString(Protocol.KEY_TEXT).orEmpty())
             Protocol.MSG_OUTPUT_ACK -> outputCredits.release()
@@ -111,10 +116,10 @@ class RunnerService : Service() {
                 }
             }
         }
-        val bridge = PyBridge(::send, inputQueue, outputCredits, frameCredits, lastDrawMicros)
+        val bridge = PyBridge(::send, inputQueue, resumeQueue, outputCredits, frameCredits, lastDrawMicros)
         val runStarted = SystemClock.elapsedRealtime()
         val exitCode = try {
-            runner.callAttr("run", request.code, request.cwd, request.envJson, bridge).toInt()
+            runner.callAttr("run", request.code, request.cwd, request.envJson, bridge, request.debugJson).toInt()
         } catch (t: Throwable) {
             bridge.write("err", "Runner internal error: $t\n")
             -1
@@ -161,6 +166,7 @@ class RunnerService : Service() {
 class PyBridge internal constructor(
     private val send: (Message) -> Unit,
     private val input: BlockingQueue<String>,
+    private val resume: BlockingQueue<String>,
     private val credits: Semaphore,
     private val frameCredits: Semaphore,
     private val lastDrawMicros: AtomicInteger,
@@ -193,6 +199,17 @@ class PyBridge internal constructor(
             data = Bundle().apply { putByteArray(Protocol.KEY_FRAME, frame) }
         })
         return drawMicros
+    }
+
+    /**
+     * The debugger stopped: tells the app where ([stop], JSON) and waits for its next step.
+     * Returns the step, a line break, then the breakpoints as JSON.
+     */
+    fun pause(stop: String): String {
+        send(Message.obtain(null, Protocol.MSG_PAUSED).apply {
+            data = Bundle().apply { putString(Protocol.KEY_TEXT, stop) }
+        })
+        return resume.take()
     }
 
     fun readLine(): String {
