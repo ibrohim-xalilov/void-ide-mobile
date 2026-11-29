@@ -13,3 +13,6 @@ local.properties
 # ty and ruff binaries (20-30 MB each): downloaded by tools/fetch_tools.py
 /pytools/src/main/jniLibs/*/libty.so
 /pytools/src/main/jniLibs/*/libruff.so
+
+# Signed bundles, R8 mappings and symbols from Android Studio: built locally, never shared
+/app/release/
