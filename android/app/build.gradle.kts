@@ -18,6 +18,12 @@ android {
         versionName = "1.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        ndk {
+            // Only where the runner's Python exists (see runner/build.gradle.kts). Without this,
+            // libraries' own 32-bit .so files would make Play offer the app to 32-bit phones,
+            // where it would install but could not run any code.
+            abiFilters += listOf("arm64-v8a", "x86_64")
+        }
     }
 
     buildTypes {
