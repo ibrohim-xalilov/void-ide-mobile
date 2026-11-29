@@ -15,7 +15,7 @@ internal object Protocol {
     const val MSG_READY = 10         // arg1 = pid, KEY_PY_VERSION, KEY_WARMUP_MS
     const val MSG_FATAL = 11         // KEY_TEXT: Python could not start
     const val MSG_OUTPUT = 12        // KEY_STREAM ("out" | "err"), KEY_TEXT
-    const val MSG_INPUT_REQUEST = 13 // program is blocked in input()
+    const val MSG_INPUT_REQUEST = 13 // program is blocked in input(); KEY_TEXT: "main.py:6" (Debug runs)
     const val MSG_FINISHED = 14      // arg1 = exit code, KEY_DURATION_MS
     const val MSG_CANVAS_OPEN = 15   // arg1 = width, arg2 = height (logical pixels)
     const val MSG_FRAME = 16         // KEY_FRAME: packed draw commands, see python/canvas/__init__.py

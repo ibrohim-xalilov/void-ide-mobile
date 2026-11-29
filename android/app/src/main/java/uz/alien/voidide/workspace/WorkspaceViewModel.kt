@@ -270,8 +270,11 @@ class WorkspaceViewModel(
     }
 
     /** The project's file a Debug stop names: the runner calls the run file main.py. */
-    fun pausedFile(pause: PythonRunner.Pause): String =
-        if (pause.file == PythonRunner.FILENAME) debugEntry ?: ProjectStore.MAIN else pause.file
+    fun pausedFile(pause: PythonRunner.Pause): String = projectFile(pause.file)
+
+    /** The project's file the runner names [name] (it calls the run file main.py). */
+    fun projectFile(name: String): String =
+        if (name == PythonRunner.FILENAME) debugEntry ?: ProjectStore.MAIN else name
 
     /** The breakpoints as the runner counts them: [entry] as main.py, lines from 1. */
     private fun runnerBreakpoints(entry: String): Map<String, Set<Int>> =

@@ -102,7 +102,7 @@ fun CodeEditor(
     executionLine: Int? = null,
     /** That stop's variables, shown after the lines (from 0) of [debugLines] that use them. */
     debugValues: Map<String, CodeView.DebugValue> = emptyMap(),
-    debugLines: IntRange = IntRange.EMPTY,
+    debugLines: Set<Int> = emptySet(),
     /** What the last Debug step printed, after the line (from 0) it ran: see [CodeView.setDebugOutput]. */
     debugOutput: DebugOutput? = null,
     onOutputTap: () -> Unit = {},

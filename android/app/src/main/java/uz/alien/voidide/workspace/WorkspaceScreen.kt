@@ -1,5 +1,6 @@
 package uz.alien.voidide.workspace
 
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.offset
@@ -107,9 +108,10 @@ import uz.alien.voidide.ui.theme.VoidTheme
  * comes only for input() (sending the answer puts it away again). Each stop shows its line in
  * the code with the variables' values, unless the step was taken on another page (the steps
  * replace the arrow keys, on every page): then that page stays. On the code, a step that printed
- * keeps the highlight on the line that ran for a moment, its last line of output under it, then
- * moves on and leaves that output after the line; input() is answered right under the line
- * that asks ([ConsolePeek]). When the run ends, the console shows all it printed.
+ * keeps the highlight on the line that ran, its last line of output under it, until a step key
+ * says it was seen (that press does not step); then the highlight moves on and the output stays
+ * after that line. input() is answered right under the line that asks ([ConsolePeek]). When the
+ * run ends (its last output seen the same way), the console shows all it printed.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -151,13 +153,13 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     val pause = status.pause
     val pausedFile = pause?.let(vm::pausedFile)
     // The stop's variables (a function's own over the module's of the same name), and the lines
-    // they show after: the stopped function's, from its start to the stopped line
+    // they show after: the stopped code's own (not its functions' bodies), up to the stopped line
     val debugValues = remember(pause) {
         pause?.let { p ->
             (p.globals.orEmpty() + p.locals).associate { it.name to CodeView.DebugValue(it.name, it.type, it.value) }
         }.orEmpty()
     }
-    val debugLines = pause?.let { p -> (p.stack.firstOrNull()?.firstLine ?: 1) - 1..p.line - 1 } ?: IntRange.EMPTY
+    val debugLines = remember(pause) { pause?.lines?.mapTo(mutableSetOf()) { it - 1 }.orEmpty() }
     val breakpoints by vm.breakpoints.collectAsStateWithLifecycle()
     val canvas = status.canvas
     val serverUrl = status.serverUrl
@@ -186,6 +188,8 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     val peekFocus = remember { FocusRequester() }
     val peekKeys = remember { FieldKeys(input, peekFocus) }
     val askingOnCode = debugging && waiting && onCode
+    /** The file and line (from 1) that waits in input() during a Debug run, as the runner tells it. */
+    val askingAt = status.asking?.takeIf { debugging && waiting }?.let { vm.projectFile(it.file) to it.line }
     val target: KeyTarget? = when {
         askingOnCode -> peekKeys
         onCode -> codeKeys
@@ -201,30 +205,52 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     /** The last Debug step was taken off the code (in the console, on the canvas): its stops stay there. */
     var stepsOffCode by remember { mutableStateOf(false) }
     /**
-     * A step printed: for a moment the highlight stays on the line that ran (where the step was
-     * taken), with what it printed under it, then moves on to where it stopped.
+     * A step printed: the highlight stays on the line that ran (where the step was taken), with
+     * what it printed under it, until the learner says they have seen it (the next step key:
+     * that press only moves the highlight on to where the program stopped).
      */
-    var holding by remember { mutableStateOf(false) }
+    var stepHoldDone by remember { mutableStateOf<PythonRunner.Pause?>(null) }
+    /** A Debug run is on, or has just ended and its last step's output still shows on the code. */
+    var wasDebugging by remember { mutableStateOf(false) }
     // The console as it was when the current Debug step began: what came after is what it printed
     var stepFrom by remember { mutableIntStateOf(0) }
     var stepFromLast by remember { mutableStateOf<PythonRunner.Line?>(null) }
-    /** The file and line (from 1) the current step runs: where it was stopped when it was taken. */
+    /**
+     * The file and line (from 1) the current step runs: where it was stopped when it was taken.
+     * Null for Continue: many lines run, so what it printed is not one line's doing.
+     */
     var stepLine by remember { mutableStateOf<Pair<String, Int>?>(null) }
-    fun markStep() {
+    fun markStep(step: PythonRunner.Step? = null) {
         stepFrom = lines.size
         stepFromLast = lines.lastOrNull()
-        stepLine = pause?.let { p -> pausedFile?.let { it to p.line } }
-    }
-    fun step(step: PythonRunner.Step) {
-        holding = false
-        stepsOffCode = !onCode
-        markStep()
-        vm.resume(step)
+        stepLine = pause?.takeIf { step != PythonRunner.Step.Continue }?.let { p -> pausedFile?.let { it to p.line } }
     }
     /** The program's lines since the step began (a line it was still writing counts again). */
     val printed = remember(lines, stepFrom, stepFromLast) {
         val from = if (stepFrom > 0 && lines.getOrNull(stepFrom - 1) != stepFromLast) stepFrom - 1 else stepFrom
         lines.drop(from.coerceIn(0, lines.size)).filter { it.note == null }
+    }
+    // Decided in the frame the stop (or the end) arrives, not a frame later in an effect: else
+    // the highlight would jump to the next line and back. A step taken off the code is not held:
+    // its output is in view already
+    val stepHold = pause != null && stepHoldDone !== pause && printed.isNotEmpty() && stepLine != null && !stepsOffCode
+    val endHold = wasDebugging && !debugging && printed.isNotEmpty() && stepLine != null && !stepsOffCode
+    val holding = stepHold || endHold
+    /** A step key: while a step's output is held, only "seen"; else the next step. */
+    fun step(step: PythonRunner.Step) {
+        when {
+            stepHold -> stepHoldDone = pause
+            endHold -> {
+                wasDebugging = false
+                showResult(ResultKind.Console)
+            }
+            else -> {
+                stepHoldDone = pause
+                stepsOffCode = !onCode
+                markStep(step)
+                vm.resume(step)
+            }
+        }
     }
     fun send() {
         vm.sendInput(input.text.toString())
@@ -244,23 +270,29 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     // The program asks for input: the console, where the answer is typed
     LaunchedEffect(waiting) {
         if (!waiting) return@LaunchedEffect
-        // Debug keeps the keyboard down, except for an answer; on the code it is typed right
-        // there (ConsolePeek, under the line that asks), elsewhere in the console
-        if (debugging && pager.currentPage == CODE) {
-            delay(50)   // the field comes with this frame
+        // Debug keeps the keyboard down, except for an answer, typed on the code right under the
+        // line that asks (ConsolePeek), never in the console
+        if (debugging) {
+            askingAt?.let { vm.showPaused(it.first) }   // its file's tab (another file may ask)
+            showCode()
+            delay(100)   // the field comes with the code page
             peekFocus.requestFocus()
             keyboard?.show()
         } else {
             showResult(ResultKind.Console)
             inputFocus.requestFocus()
-            if (debugging) keyboard?.show()
         }
     }
-    // A Debug run ended: its last output is in the console
-    var wasDebugging by remember { mutableStateOf(false) }
+    // A Debug run ended: what its last step printed shows under its line first, as at every
+    // step (until a step key says it was seen), then the console with all it printed
     LaunchedEffect(debugging) {
-        if (wasDebugging && !debugging) showResult(ResultKind.Console)
-        wasDebugging = debugging
+        if (debugging) {
+            wasDebugging = true
+            return@LaunchedEffect
+        }
+        if (!wasDebugging || endHold) return@LaunchedEffect
+        wasDebugging = false
+        showResult(ResultKind.Console)
     }
     // Debug stopped at a line: its file's tab, and the code with the line and the values in it in
     // view; a step taken in the console stays there (what is printed is what is watched).
@@ -270,11 +302,6 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
             keyboard?.hide()
             vm.showPaused(pausedFile)
             if (!stepsOffCode) showCode()
-            if (printed.isNotEmpty() && stepLine != null) {
-                holding = true
-                delay(OUTPUT_HOLD_MS)
-                holding = false
-            }
         }
     }
     // A canvas just opened: that is what the program wants to be seen
@@ -326,7 +353,8 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                 RunButton(onRun = { debug ->
                     vm.run(debug)
                     markStep()
-                    showResult(ResultKind.Console)
+                    // Debug is followed on the code (its input() too); a run, in the console
+                    if (debug) showCode() else showResult(ResultKind.Console)
                     // The keyboard stays: it now types into the console instead of hiding. Debug is
                     // for reading: the keyboard goes (it comes back for input())
                     if (debug) keyboard?.hide() else if (keyboardUp) focusConsole = true
@@ -412,10 +440,10 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                         CodeEditor(
                                             breakpoints = breakpoints[path].orEmpty(),
                                             onBreakpointsChange = { vm.setBreakpoints(path, it) },
-                                            executionLine = (if (holding) stepLine else pausedFile?.let { f -> pause?.let { f to it.line } })
+                                            executionLine = (if (holding) stepLine else askingAt ?: pausedFile?.let { f -> pause?.let { f to it.line } })
                                                 ?.takeIf { it.first == path }?.second?.minus(1),
                                             debugValues = if (pausedFile == path) debugValues else emptyMap(),
-                                            debugLines = if (pausedFile == path) debugLines else IntRange.EMPTY,
+                                            debugLines = if (pausedFile == path) debugLines else emptySet(),
                                             debugOutput = stepLine?.takeIf { it.first == path && pause != null && !holding }?.let { (_, line) ->
                                                 printed.lastOrNull()?.let { last ->
                                                     val more = printed.size - 1
@@ -439,7 +467,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                         // The file's tools: Format (Python), and × to close its tab
                                         // (the tab row has no room for one). Not while debugging: the
                                         // code is read then, its top lines with their values in full view
-                                        if (!debugging) PageTools {
+                                        if (!debugging && !endHold) PageTools {
                                             if (vm.isPython(path)) {
                                                 ToolButton(Icons.Outlined.AutoFixHigh, R.string.action_format, vm::format)
                                             }
@@ -478,9 +506,10 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                     // The arrow keys where a floating button would sit (landscape is for reading)
                     // Debugging: the steps take their place, on every page (landscape too: they are
                     // the only way to step). A step taken off the code keeps that page in view
-                    if (debugging) {
+                    if (debugging || endHold) {
                         DebugPad(
-                            paused = pause != null,
+                            // Held output: a key says it was seen, so the keys work then too
+                            paused = pause != null || holding,
                             theme = theme,
                             onStep = ::step,
                             modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.s),
@@ -491,7 +520,8 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                     // On the code, right under the line it came from: input()'s prompt and the answer's
                     // field, or for a moment what a step printed
                     if (askingOnCode) {
-                        PeekUnder(stepLine?.let { codeViews[it.first] } ?: codeView, stepLine?.second) { place ->
+                        val at = askingAt ?: stepLine
+                        PeekUnder(at?.let { codeViews[it.first] } ?: codeView, at?.second) { place ->
                             ConsolePeek(
                                 line = lines.lastOrNull()?.takeIf { it.note == null },
                                 theme = theme,
@@ -576,22 +606,26 @@ private fun RunButton(onRun: (debug: Boolean) -> Unit) {
 private fun BoxScope.PeekUnder(view: CodeView?, line: Int?, content: @Composable (Modifier) -> Unit) {
     val density = LocalDensity.current
     var height by remember { mutableIntStateOf(0) }
-    val y = remember(view, line, height) {
-        if (view == null || line == null) return@remember null
+    var y by remember { mutableStateOf<Int?>(null) }
+    // Every frame while shown: the code scrolls, and the keyboard coming up makes it shorter;
+    // the peek follows its line and always stays inside the code
+    LaunchedEffect(view, line, height) {
+        if (view == null || line == null) return@LaunchedEffect
         val gap = with(density) { Spacing.xs.toPx() }
-        val under = view.lineBottom(line - 1) + gap
-        (if (under + height <= view.height) under else view.lineTop(line - 1) - gap - height).toInt()
+        while (true) {
+            val under = view.lineBottom(line - 1) + gap
+            val at = if (under + height <= view.height) under else view.lineTop(line - 1) - gap - height
+            y = at.coerceIn(0f, (view.height - height).coerceAtLeast(0).toFloat()).toInt()
+            withFrameNanos { }
+        }
     }
     content(
         Modifier
-            .then(if (y != null) Modifier.offset { IntOffset(0, y) } else Modifier.align(Alignment.BottomStart))
+            .then(if (y != null) Modifier.offset { IntOffset(0, y ?: 0) } else Modifier.align(Alignment.BottomStart))
             .onSizeChanged { height = it.height }
             .padding(horizontal = Spacing.s),
     )
 }
-
-/** How long a step's output shows under the line that printed it before the highlight moves on. */
-private const val OUTPUT_HOLD_MS = 1000L
 
 /** Debug builds: ⋮ with "Preview result windows" (made-up ones, to look at the layout). */
 @Composable

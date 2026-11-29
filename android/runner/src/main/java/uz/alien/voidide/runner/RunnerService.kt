@@ -212,8 +212,11 @@ class PyBridge internal constructor(
         return resume.take()
     }
 
-    fun readLine(): String {
-        send(Message.obtain(null, Protocol.MSG_INPUT_REQUEST))
+    /** The program waits in input(); [where] ("main.py:6", Debug runs only) is the line that asks. */
+    fun readLine(where: String?): String {
+        send(Message.obtain(null, Protocol.MSG_INPUT_REQUEST).apply {
+            if (where != null) data = Bundle().apply { putString(Protocol.KEY_TEXT, where) }
+        })
         return input.take()
     }
 }

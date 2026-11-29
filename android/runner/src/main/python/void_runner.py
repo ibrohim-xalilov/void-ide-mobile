@@ -124,10 +124,12 @@ class _Stdin:
     def __init__(self, output, bridge):
         self._output = output
         self._bridge = bridge
+        # Debug: where the program asks ("main.py:6"), so the app answers by that line
+        self.where = lambda: None
 
     def readline(self, size=-1):
         self._output.flush()   # the prompt must be visible before we block
-        line = self._bridge.readLine()
+        line = self._bridge.readLine(self.where())
         return "" if line is None else str(line) + "\n"
 
     def read(self, size=-1):
@@ -230,6 +232,16 @@ class _Debugger:
         self._names[filename] = name
         return name
 
+    def where(self):
+        """The project's innermost line running now, as "main.py:6" (or None)."""
+        f = sys._getframe(1)
+        while f is not None:
+            name = self._name(f.f_code.co_filename)
+            if name is not None:
+                return "%s:%d" % (name, f.f_lineno)
+            f = f.f_back
+        return None
+
     def trace(self, frame, event, arg):
         # Called for every new frame: only the project's own get the line tracer.
         if self._name(frame.f_code.co_filename) is None:
@@ -276,6 +288,9 @@ class _Debugger:
         data = {
             "file": self._name(frame.f_code.co_filename),
             "line": frame.f_lineno,
+            # This code's own lines up to the stop (a function's body, or the module's without
+            # the bodies of its functions and classes): where its variables' values belong
+            "lines": sorted({ln for _, _, ln in frame.f_code.co_lines() if ln and ln <= frame.f_lineno}),
             "stack": stack,
             "locals": self._variables(frame.f_locals),
         }
@@ -285,9 +300,8 @@ class _Debugger:
         return data
 
     def _variables(self, names):
-        import reprlib
         import types
-        short = reprlib.Repr()
+        short = _ValueRepr()
         short.maxstring = short.maxother = short.maxlong = self.MAX_VALUE
         short.maxlist = short.maxtuple = short.maxdict = short.maxset = short.maxfrozenset = short.maxdeque = self.MAX_ITEMS
         short.maxlevel = 4
@@ -307,6 +321,44 @@ class _Debugger:
             if len(result) >= self.MAX_VARIABLES:
                 break
         return result
+
+
+import reprlib as _reprlib
+
+
+class _ValueRepr(_reprlib.Repr):
+    """Values as a learner can read them. An object whose class says how it looks
+    (its own __repr__, else its own __str__) shows that way; any other shows its
+    fields, Talaba(ism='Ali', ballar=[90, 85]), never Python's default
+    <__main__.Talaba object at 0x7a3c...>: the address means nothing to a learner
+    and hides what is inside."""
+
+    def repr_instance(self, x, level):
+        cls = type(x)
+        if cls.__repr__ is not object.__repr__:
+            return super().repr_instance(x, level)
+        if cls.__str__ is not object.__str__:
+            text = str(x)
+            return text if len(text) <= self.maxother else text[:self.maxother] + "..."
+        return self._fields(x, level)
+
+    def _fields(self, x, level):
+        name = type(x).__name__
+        try:
+            fields = vars(x)
+        except TypeError:   # __slots__, no __dict__
+            fields = {s: getattr(x, s) for s in getattr(type(x), "__slots__", ()) if hasattr(x, s)}
+        if not fields:
+            return name + "()"
+        if level <= 0:
+            return name + "(...)"
+        parts = []
+        for i, (key, value) in enumerate(fields.items()):
+            if i >= self.maxlist:
+                parts.append("...")
+                break
+            parts.append("%s=%s" % (key, self.repr1(value, level - 1)))
+        return "%s(%s)" % (name, ", ".join(parts))
 
 
 def _breakpoints(raw):
@@ -347,6 +399,7 @@ def run(code, cwd, env_json, bridge, debug_json=None):
         names = {"__name__": "__main__", "__file__": FILENAME, "__builtins__": builtins}
         if debug_json:
             debugger = _Debugger(bridge, output, cwd, json.loads(debug_json).get("breakpoints"))
+            sys.stdin.where = debugger.where
             sys.settrace(debugger.trace)
             try:
                 exec(program, names)

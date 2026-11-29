@@ -58,6 +58,8 @@ class PythonRunner(context: Context) {
         val debugging: Boolean = false,
         /** Where a Debug run is stopped, while [phase] is [Phase.Paused]. */
         val pause: Pause? = null,
+        /** The line that waits in input() during a Debug run, while [phase] is [Phase.WaitingInput]. */
+        val asking: Place? = null,
     ) {
         /** A program is on: running, waiting for input, or stopped by the debugger. */
         val busy: Boolean get() = phase == Phase.Running || phase == Phase.WaitingInput || phase == Phase.Paused
@@ -71,12 +73,17 @@ class PythonRunner(context: Context) {
     data class Pause(
         val file: String,
         val line: Int,
+        /** The stopped code's own lines (from 1) up to [line]: where its variables' values belong. */
+        val lines: Set<Int>,
         val stack: List<StackFrame>,
         val locals: List<Variable>,
         val globals: List<Variable>?,
     )
 
     /** A call on the stack: at [line] of [file], in [function] (which starts at [firstLine]; the module: 1). */
+    /** A line (from 1) of a file of the project ([FILENAME]: the run program). */
+    data class Place(val file: String, val line: Int)
+
     data class StackFrame(val file: String, val line: Int, val function: String, val firstLine: Int)
 
     /** One variable: its [name], its type's name, and its value as Python shows it (up to 2000 characters). */
@@ -206,7 +213,7 @@ class PythonRunner(context: Context) {
         sendTo(s, Message.obtain(null, Protocol.MSG_INPUT).apply {
             data = Bundle().apply { putString(Protocol.KEY_TEXT, line) }
         })
-        _status.update { it.copy(phase = Phase.Running) }
+        _status.update { it.copy(phase = Phase.Running, asking = null) }
     }
 
     fun stop() = onMain {
@@ -283,7 +290,7 @@ class PythonRunner(context: Context) {
             // A new process: whatever the last one served is gone.
             it.copy(phase = Phase.Starting, pid = null, error = null, serverUrl = null,
                 preloading = emptyList(), preloaded = emptyList(), preloadMs = null,
-                debugging = false, pause = null)
+                debugging = false, pause = null, asking = null)
         }
         val bound = app.bindService(Intent(app, RunnerService::class.java), s, Context.BIND_AUTO_CREATE)
         if (!bound) fail("bindService failed")
@@ -293,7 +300,7 @@ class PythonRunner(context: Context) {
     private fun recycle() {
         val old = session
         session = null
-        _status.update { it.copy(phase = Phase.Starting, pid = null, debugging = false, pause = null) }
+        _status.update { it.copy(phase = Phase.Starting, pid = null, debugging = false, pause = null, asking = null) }
         if (old == null) return spawn()
         runCatching { app.unbindService(old) }
         val pid = old.pid.takeIf { it > 0 } ?: findRunnerPid() ?: return spawn()
@@ -380,7 +387,12 @@ class PythonRunner(context: Context) {
                         preloadMs = data.getLong(Protocol.KEY_DURATION_MS))
                 }
             }
-            Protocol.MSG_INPUT_REQUEST -> _status.update { it.copy(phase = Phase.WaitingInput) }
+            Protocol.MSG_INPUT_REQUEST -> {
+                val asking = data.getString(Protocol.KEY_TEXT)?.let { where ->
+                    where.substringAfterLast(':').toIntOrNull()?.let { Place(where.substringBeforeLast(':'), it) }
+                }
+                _status.update { it.copy(phase = Phase.WaitingInput, asking = asking) }
+            }
             Protocol.MSG_PAUSED -> {
                 val pause = runCatching { parsePause(data.getString(Protocol.KEY_TEXT).orEmpty()) }.getOrNull()
                 // A stop the app cannot read: go on rather than hang
@@ -395,7 +407,7 @@ class PythonRunner(context: Context) {
                 note(Note.Finished(exitCode, ms))
                 _status.update {
                     it.copy(lastRunMs = ms, lastExitCode = exitCode, completedRuns = it.completedRuns + 1,
-                        debugging = false, pause = null)
+                        debugging = false, pause = null, asking = null)
                 }
                 recycle()
             }
@@ -512,6 +524,7 @@ class PythonRunner(context: Context) {
             return Pause(
                 file = o.getString("file"),
                 line = o.getInt("line"),
+                lines = o.optJSONArray("lines")?.let { a -> (0 until a.length()).mapTo(mutableSetOf()) { a.getInt(it) } }.orEmpty(),
                 stack = (0 until stack.length()).map {
                     val f = stack.getJSONObject(it)
                     StackFrame(f.getString("file"), f.getInt("line"), f.getString("function"), f.optInt("first_line", 1))

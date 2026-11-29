@@ -379,21 +379,22 @@ class CodeView(context: Context) : View(context) {
     data class DebugValue(val name: String, val type: String, val value: String)
 
     private var debugValues: Map<String, DebugValue> = emptyMap()
-    private var debugLines: IntRange = IntRange.EMPTY
+    private var debugLines: Set<Int> = emptySet()
     private val valueCard = ValueCard(this)
     /** Where each line's values were drawn last (view coordinates): a tap there shows them in full. */
     private val valueHits = ArrayList<Pair<RectF, List<DebugValue>>>()
 
     /**
      * The variables of a Debug stop (name -> value). Each line of [lines] (from 0: the stopped
-     * function's own, up to the stopped line) shows the values of the names it uses after its
-     * end, cut short; a tap on such a name, or on those values, shows them in full. Empty: none.
+     * code's own, up to the stopped line, not those of functions inside it) shows the values of
+     * the names it uses after its end, cut short; a tap on such a name, or on those values,
+     * shows them in full. Empty: none.
      */
-    fun setDebugValues(values: Map<String, DebugValue>, lines: IntRange) {
+    fun setDebugValues(values: Map<String, DebugValue>, lines: Set<Int>) {
         valueCard.dismiss()
         if (values == debugValues && lines == debugLines) return
         debugValues = values
-        debugLines = if (values.isEmpty()) IntRange.EMPTY else lines
+        debugLines = if (values.isEmpty()) emptySet() else lines
         invalidate()
     }
 
@@ -953,9 +954,17 @@ class CodeView(context: Context) : View(context) {
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         relayout()
         // The keyboard opened (the view got shorter): keep the cursor in sight.
-        if (hasFocus() && h < oldh) post {
-            val (line, offset) = position(selectionEnd)
-            reveal(line, offset, SmartScroll.Cause.Navigate, lineChanged = false)
+        if (h < oldh) post {
+            // A debugged program's line comes first (the focus may be in the app's field for
+            // input(), under that line); else the cursor, while the code has the focus
+            val stopped = executionLine?.takeIf { it < lines.size }
+            when {
+                stopped != null -> reveal(stopped, 0, SmartScroll.Cause.Navigate, lineChanged = true)
+                hasFocus() -> {
+                    val (line, offset) = position(selectionEnd)
+                    reveal(line, offset, SmartScroll.Cause.Navigate, lineChanged = false)
+                }
+            }
         }
     }
 
