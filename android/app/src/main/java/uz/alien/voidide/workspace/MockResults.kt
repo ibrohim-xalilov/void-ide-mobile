@@ -42,8 +42,6 @@ import uz.alien.voidide.ui.theme.VoidMono
 /** A debuggable build (Android Studio, -Pvoid.testRelease off): the previews are offered. */
 fun Context.isDebuggable(): Boolean = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
 
-/** The kinds a preview adds besides the console. */
-val PREVIEW_RESULTS = listOf(ResultKind.Canvas, ResultKind.Web, ResultKind.Database, ResultKind.Bot)
 
 @Composable
 fun MockPanel(kind: ResultKind, modifier: Modifier = Modifier) {
@@ -65,7 +63,6 @@ fun MockPanel(kind: ResultKind, modifier: Modifier = Modifier) {
                     modifier = Modifier.fillMaxSize().background(Color.White),
                 )
                 PageTools(leading = { ToolText("http://127.0.0.1:8000") }) {
-                    listOf("/", "/docs").forEach { p -> ToolChip(p) {} }
                     ToolButton(Icons.Outlined.Refresh, R.string.action_reload, {})
                 }
             }

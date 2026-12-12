@@ -1,88 +1,92 @@
 package uz.alien.voidide.workspace
 
-import androidx.compose.runtime.withFrameNanos
-import androidx.compose.foundation.layout.BoxScope
-import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.foundation.layout.offset
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.platform.LocalDensity
-import kotlinx.coroutines.delay
-import androidx.compose.runtime.mutableIntStateOf
-import uz.alien.voidide.ui.components.VoidMenuItem
-import uz.alien.voidide.ui.components.VoidMenu
-import uz.alien.voidide.runner.PythonRunner
-import androidx.compose.material3.minimumInteractiveComponentSize
-import androidx.compose.material.icons.outlined.BugReport
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.combinedClickable
 import android.content.Context
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.input.clearText
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.outlined.WrapText
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.outlined.AutoFixHigh
+import androidx.compose.material.icons.outlined.BugReport
+import androidx.compose.material.icons.outlined.CleaningServices
+import androidx.compose.material.icons.outlined.Gamepad
+import androidx.compose.material.icons.rounded.Menu
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
+import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
-import androidx.compose.runtime.Composable
-import uz.alien.voidide.projects.ProjectException
-import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.rememberDrawerState
-import androidx.compose.material3.ModalNavigationDrawer
-import androidx.compose.material3.ModalDrawerSheet
-import androidx.compose.material3.DrawerValue
-import androidx.compose.material.icons.rounded.Menu
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import uz.alien.voidide.R
-import uz.alien.voidide.ui.components.PageDialog
 import uz.alien.voidide.editor.core.Language
 import uz.alien.voidide.editor.theme.EditorTheme
 import uz.alien.voidide.editor.view.CodeView
+import uz.alien.voidide.projects.ProjectException
 import uz.alien.voidide.pytools.ToolUnavailable
+import uz.alien.voidide.runner.PythonRunner
 import uz.alien.voidide.runner.PythonRunner.Phase
 import uz.alien.voidide.ui.appViewModel
+import uz.alien.voidide.ui.components.PageDialog
+import uz.alien.voidide.ui.components.VoidMenu
+import uz.alien.voidide.ui.components.VoidMenuItem
 import uz.alien.voidide.ui.components.VoidScaffold
 import uz.alien.voidide.ui.theme.Spacing
 import uz.alien.voidide.ui.theme.VoidTheme
@@ -131,6 +135,8 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     val currentFile by vm.current.collectAsStateWithLifecycle()
     val drawer = rememberDrawerState(DrawerValue.Closed)
     val textSize by vm.textSize.collectAsStateWithLifecycle()
+    val wrap by vm.wrap.collectAsStateWithLifecycle()
+    val arrowKeys by vm.arrowKeys.collectAsStateWithLifecycle()
     val revision by vm.revision.collectAsStateWithLifecycle()
     val status by vm.runner.status.collectAsStateWithLifecycle()
     val lines by vm.runner.console.collectAsStateWithLifecycle()
@@ -195,7 +201,6 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
             onCancel = { scriptHost.answer(false) },
         )
     }
-    var preview by rememberSaveable { mutableStateOf(false) }
     val results = buildList {
         add(ResultKind.Console)
         if (canvas != null) add(ResultKind.Canvas)
@@ -203,7 +208,6 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
             add(ResultKind.Web)
             add(ResultKind.BrowserConsole)
         }
-        if (preview) PREVIEW_RESULTS.forEach { if (it !in this) add(it) }
     }
 
     val pager = rememberPagerState { PAGES }
@@ -415,7 +419,23 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                     stepsOffCode = false
                 }
             }
-            if (remember { context.isDebuggable() }) PreviewMenu(preview, onToggle = { preview = !preview })
+            // The file's and the window's tools, out of the way of the code: Format, Clear, the
+            // arrow keys, word wrap. Each only where it applies
+            val formatLabel = stringResource(R.string.action_format)
+            val clearLabel = stringResource(R.string.action_clear_console)
+            val arrowsLabel = stringResource(if (arrowKeys) R.string.menu_hide_arrow_keys else R.string.menu_show_arrow_keys)
+            val wrapLabel = stringResource(if (wrap) R.string.menu_wrap_off else R.string.menu_wrap_on)
+            val portrait = isPortrait()
+            WorkspaceMenu(buildList {
+                if (onCode && !debugging && currentFile?.let(vm::isPython) == true) {
+                    add(MenuAction(formatLabel, Icons.Outlined.AutoFixHigh, vm::format))
+                }
+                if (!onCode && shown == ResultKind.Console) add(MenuAction(clearLabel, Icons.Outlined.CleaningServices, vm::clearConsole))
+                if (!onCode && shown == ResultKind.BrowserConsole) add(MenuAction(clearLabel, Icons.Outlined.CleaningServices, pageHost::clearConsole))
+                // The arrow keys float where there is something to type into; portrait only (landscape is for reading)
+                if (portrait && target != null) add(MenuAction(arrowsLabel, Icons.Outlined.Gamepad, vm::toggleArrowKeys))
+                if (onCode) add(MenuAction(wrapLabel, Icons.AutoMirrored.Outlined.WrapText, vm::toggleWrap))
+            })
         },
         // Over the keyboard when it is open, else it would hide behind it
         snackbarHost = { SnackbarHost(snackbar, Modifier.imePadding()) },
@@ -515,6 +535,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                             revision = revision,
                                             theme = theme,
                                             textSizeSp = textSize,
+                                            wrap = wrap,
                                             onTextSizeChange = vm::changeTextSize,
                                             onTextChange = { vm.onTextChange(path, it) },
                                             onView = { view -> if (view != null) codeViews[path] = view else codeViews.remove(path) },
@@ -523,9 +544,6 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                         // The file's tools: Format (Python), and × to close its tab
                                         // (the tab row has no room for one). Not while debugging: the
                                         // code is read then, its top lines with their values in full view
-                                        if (!debugging && !endHold && vm.isPython(path)) PageTools {
-                                            ToolButton(Icons.Outlined.AutoFixHigh, R.string.action_format, vm::format)
-                                        }
                                     }
                                 }
                             }
@@ -546,7 +564,6 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                         inputFocus = inputFocus,
                                         waiting = waiting,
                                         onSend = ::send,
-                                        onClear = vm::clearConsole,
                                         onGoToLine = { file, line -> vm.goToLine(line, vm.projectFile(file)); showCode() },
                                         modifier = Modifier.fillMaxSize(),
                                     )
@@ -564,7 +581,6 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                             pageHost.evaluate(pageInput.text.toString())
                                             pageInput.clearText()
                                         },
-                                        onClear = pageHost::clearConsole,
                                         onGoToLine = { file, line -> vm.goToLine(line, file); showCode() },
                                         modifier = Modifier.fillMaxSize(),
                                     )
@@ -583,7 +599,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                             onStep = ::step,
                             modifier = Modifier.align(Alignment.BottomEnd).padding(Spacing.s),
                         )
-                    } else if (target != null && isPortrait()) {
+                    } else if (target != null && arrowKeys && isPortrait()) {
                         ArrowPad(target, theme, Modifier.align(Alignment.BottomEnd).padding(Spacing.s))
                     }
                     // On the code, right under the line it came from: input()'s prompt and the answer's
@@ -711,17 +727,22 @@ private fun BoxScope.PeekUnder(view: CodeView?, line: Int?, content: @Composable
 }
 
 /** Debug builds: ⋮ with "Preview result windows" (made-up ones, to look at the layout). */
+/** One entry of [WorkspaceMenu]. */
+private class MenuAction(val label: String, val icon: ImageVector, val onClick: () -> Unit)
+
+/** ⋮: the workspace's tools that apply where the learner is (the screen decides which). */
 @Composable
-private fun PreviewMenu(on: Boolean, onToggle: () -> Unit) {
+private fun WorkspaceMenu(actions: List<MenuAction>) {
     var open by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { open = true }) {
+        IconButton(onClick = { open = true }, enabled = actions.isNotEmpty()) {
             Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.action_more))
         }
         // Not focusable: opening it must not take the keyboard away
         VoidMenu(expanded = open, onDismissRequest = { open = false }, focusable = false) {
-            // A developer's tool: not translated
-            VoidMenuItem(if (on) "Hide previews" else "Preview result windows", onClick = { open = false; onToggle() })
+            actions.forEach { action ->
+                VoidMenuItem(action.label, onClick = { open = false; action.onClick() }, icon = action.icon)
+            }
         }
     }
 }

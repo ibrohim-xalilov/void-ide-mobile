@@ -1,0 +1,173 @@
+/*
+ * Void IDE's additions to Swagger UI, served after swagger-ui.css (see OfflineAssets):
+ * - a phone screen: tighter margins, smaller headings and method badges, so a route fits a line;
+ * - night mode: Swagger UI has no dark theme of its own; this follows the phone's (the app's
+ *   own night palette).
+ */
+
+@media (max-width: 600px) {
+  .swagger-ui .wrapper { padding: 0 12px; }
+  .swagger-ui .information-container .info { margin: 16px 0 12px; }
+  .swagger-ui .info .title { font-size: 26px; }
+  .swagger-ui .info hgroup.main { margin: 0 0 8px; }
+  .swagger-ui .info .description p, .swagger-ui .info .renderedMarkdown p { margin: 4px 0; font-size: 14px; }
+  .swagger-ui .scheme-container { padding: 12px 0; margin: 0 0 12px; }
+  .swagger-ui .opblock-tag-section { margin-bottom: 4px; }
+  .swagger-ui .opblock-tag { padding: 8px 4px; margin: 0 0 4px; font-size: 18px; }
+  .swagger-ui .opblock { margin: 0 0 8px; border-radius: 8px; }
+  .swagger-ui .opblock .opblock-summary { padding: 4px 6px; gap: 0; }
+  .swagger-ui .opblock .opblock-summary-method { min-width: 56px; padding: 5px 0; font-size: 12px; border-radius: 6px; }
+  .swagger-ui .opblock .opblock-summary-path { font-size: 14px; padding: 0 6px; }
+  .swagger-ui .opblock .opblock-summary-description { font-size: 13px; padding: 0 6px; }
+  .swagger-ui .opblock .opblock-section-header { padding: 6px 12px; }
+  .swagger-ui .opblock-description-wrapper, .swagger-ui .opblock-external-docs-wrapper,
+  .swagger-ui .opblock-title_normal, .swagger-ui .responses-wrapper .responses-inner,
+  .swagger-ui .parameters-container .table-container { padding: 12px; }
+  .swagger-ui .execute-wrapper { padding: 12px; }
+  .swagger-ui .parameters-col_name { width: 30%; }
+  .swagger-ui table tbody tr td { padding: 8px 0 0; }
+  .swagger-ui .response-col_status { width: 56px; }
+  .swagger-ui section.models { margin: 16px 0; border-radius: 8px; }
+  .swagger-ui section.models h4 { padding: 8px 12px; font-size: 16px; }
+  .swagger-ui section.models .model-container { margin: 0 12px 8px; }
+  .swagger-ui .model-box { padding: 6px; }
+  .swagger-ui .btn { padding: 5px 14px; }
+  .swagger-ui .response-control-media-type select, .swagger-ui .content-type { min-width: 200px; max-width: 100%; }
+
+  /* Parameters and responses: one under another, not in columns too narrow to read */
+  .swagger-ui table.parameters thead, .swagger-ui .responses-table thead { display: none; }
+  .swagger-ui table.parameters, .swagger-ui table.parameters tbody, .swagger-ui table.parameters tr,
+  .swagger-ui table.parameters td, .swagger-ui .responses-table, .swagger-ui .responses-table tbody,
+  .swagger-ui .responses-table tr, .swagger-ui .responses-table td {
+    display: block;
+    width: 100% !important;
+    max-width: 100%;
+  }
+  .swagger-ui table.parameters, .swagger-ui .responses-table { padding: 0 !important; }
+  .swagger-ui .responses-table td.response-col_links { display: none !important; }
+  .swagger-ui table.parameters td, .swagger-ui .responses-table td { padding-left: 0 !important; padding-right: 0 !important; }
+  .swagger-ui .response-col_description .markdown p, .swagger-ui .response-col_description .renderedMarkdown p { font-size: 14px; margin: 0 0 8px; }
+  .swagger-ui table.parameters tr { padding: 8px 0; border-bottom: 1px solid rgba(128, 128, 128, 0.2); }
+  .swagger-ui .responses-table tr.response { padding: 8px 0; border-bottom: 1px solid rgba(128, 128, 128, 0.2); }
+  .swagger-ui table tbody tr td.parameters-col_name, .swagger-ui table tbody tr td.response-col_status { padding: 0 0 4px; }
+  .swagger-ui .response-col_status { font-size: 16px; font-weight: 600; }
+  .swagger-ui .parameters-col_description input, .swagger-ui .parameters-col_description select,
+  .swagger-ui .parameters-col_description textarea, .swagger-ui .body-param__text { width: 100%; max-width: 100%; }
+
+  /* Code (curl, the request URL, bodies): wrapped to the screen, not wider than it */
+  .swagger-ui .opblock-body pre, .swagger-ui .highlight-code pre, .swagger-ui .microlight,
+  .swagger-ui .request-url pre, .swagger-ui .curl-command pre {
+    white-space: pre-wrap !important;
+    word-break: break-all;
+    font-size: 12px;
+  }
+  .swagger-ui .highlight-code > .microlight { min-height: 0; max-height: 280px; }
+  .swagger-ui .opblock-body pre.microlight { padding: 8px; }
+
+  /* Section headings and their room */
+  .swagger-ui .opblock .opblock-section-header h4 { font-size: 15px; }
+  .swagger-ui .responses-inner h4, .swagger-ui .responses-inner h5 { font-size: 13px; margin: 8px 0 4px; }
+  .swagger-ui .opblock-description-wrapper, .swagger-ui .opblock-description-wrapper p { margin: 0; font-size: 14px; }
+  .swagger-ui .opblock-body .opblock-section .opblock-description-wrapper { padding: 10px 12px; }
+  .swagger-ui .response-control-media-type { margin: 0 0 8px; }
+  .swagger-ui .response-control-media-type__accept-message { font-size: 11px; }
+  .swagger-ui .model-example .tab { margin: 8px 0 4px; }
+
+  /* Try it out: its buttons across the width */
+  .swagger-ui .execute-wrapper .btn.execute, .swagger-ui .btn-group .btn { width: 100%; }
+  .swagger-ui .btn-group { padding: 12px; gap: 8px; }
+  .swagger-ui .btn-group .btn:first-child, .swagger-ui .btn-group .btn:last-child { border-radius: 4px; }
+}
+@media (prefers-color-scheme: dark) {
+  html, body { background: #17171a; color-scheme: dark; }
+
+  /* Text */
+  .swagger-ui,
+  .swagger-ui .info .title, .swagger-ui .info p, .swagger-ui .info li, .swagger-ui .info table,
+  .swagger-ui .renderedMarkdown p, .swagger-ui .opblock-tag, .swagger-ui .opblock-tag small,
+  .swagger-ui .opblock .opblock-summary-path, .swagger-ui .opblock .opblock-summary-path__deprecated,
+  .swagger-ui .opblock .opblock-summary-description, .swagger-ui .opblock .opblock-summary-operation-id,
+  .swagger-ui .opblock-description-wrapper p, .swagger-ui .opblock-external-docs-wrapper p,
+  .swagger-ui .opblock-title_normal p, .swagger-ui .opblock .opblock-section-header h4,
+  .swagger-ui .opblock .opblock-section-header > label, .swagger-ui .responses-inner h4,
+  .swagger-ui .responses-inner h5, .swagger-ui .response-col_status, .swagger-ui .response-col_description,
+  .swagger-ui .response-control-media-type__title, .swagger-ui .parameter__name, .swagger-ui .parameter__type,
+  .swagger-ui table thead tr th, .swagger-ui table thead tr td, .swagger-ui .tab li, .swagger-ui .tab li button.tablinks,
+  .swagger-ui label, .swagger-ui .btn, .swagger-ui section.models h4, .swagger-ui .model-title,
+  .swagger-ui .model, .swagger-ui .model .renderedMarkdown p, .swagger-ui .dialog-ux .modal-ux-header h3,
+  .swagger-ui .dialog-ux .modal-ux-content p, .swagger-ui .dialog-ux .modal-ux-content h4,
+  .swagger-ui .scopes h2, .swagger-ui .servers-title, .swagger-ui .servers > label {
+    color: #e6e6e8;
+  }
+  .swagger-ui .parameter__in, .swagger-ui .parameter__deprecated, .swagger-ui .prop-format,
+  .swagger-ui .model .property.primitive, .swagger-ui .response-col_links, .swagger-ui .opblock-tag small,
+  .swagger-ui .tab li:first-of-type:after, .swagger-ui .info .base-url {
+    color: #9a9aa3;
+  }
+  .swagger-ui .prop-type { color: #b9a3ff; }
+  .swagger-ui .parameter__name.required:after, .swagger-ui .parameter__name.required span { color: #ff7a7a; }
+  .swagger-ui a, .swagger-ui .info a, .swagger-ui .info .link, .swagger-ui a.nostyle:hover { color: #7fb4ff; }
+  .swagger-ui a.nostyle, .swagger-ui a.nostyle:visited { color: inherit; }
+
+  /* Surfaces and lines */
+  .swagger-ui .opblock-tag { border-bottom-color: #2c2c31; }
+  .swagger-ui .opblock .opblock-section-header { background: #1f1f23; box-shadow: none; }
+  .swagger-ui .opblock .opblock-summary { border-bottom-color: #2c2c31; }
+  .swagger-ui .opblock.opblock-get { background: rgba(97, 175, 254, 0.08); }
+  .swagger-ui .opblock.opblock-post { background: rgba(73, 204, 144, 0.08); }
+  .swagger-ui .opblock.opblock-put { background: rgba(252, 161, 48, 0.08); }
+  .swagger-ui .opblock.opblock-delete { background: rgba(249, 62, 62, 0.08); }
+  .swagger-ui .opblock.opblock-patch { background: rgba(80, 227, 194, 0.08); }
+  .swagger-ui .opblock .tab-header .tab-item.active h4 span:after { background: #9a9aa3; }
+  .swagger-ui .scheme-container { background: #1f1f23; box-shadow: none; }
+  .swagger-ui section.models { border-color: #2c2c31; }
+  .swagger-ui section.models.is-open h4 { border-bottom-color: #2c2c31; }
+  .swagger-ui section.models .model-container { background: #1f1f23; }
+  .swagger-ui section.models .model-container:hover { background: #24242a; }
+  .swagger-ui .model-box { background: rgba(255, 255, 255, 0.04); }
+  .swagger-ui table thead tr th, .swagger-ui table thead tr td,
+  .swagger-ui .responses-table td, .swagger-ui .parameters-col_description { border-color: #2c2c31; }
+  .swagger-ui .dialog-ux .modal-ux { background: #1f1f23; border-color: #3a3a40; }
+  .swagger-ui .dialog-ux .modal-ux-header { border-bottom-color: #2c2c31; }
+  .swagger-ui .loading-container .loading:after { color: #e6e6e8; }
+  .swagger-ui .copy-to-clipboard { background: #2c2c31; }
+
+  /* Fields and buttons */
+  .swagger-ui input[type=text], .swagger-ui input[type=password], .swagger-ui input[type=search],
+  .swagger-ui input[type=email], .swagger-ui input[type=file], .swagger-ui textarea, .swagger-ui select,
+  .swagger-ui .body-param__text {
+    background-color: #1f1f23;  /* not background: a select keeps its arrow */
+    color: #e6e6e8;
+    border-color: #3a3a40;
+  }
+  .swagger-ui input[disabled], .swagger-ui textarea[disabled], .swagger-ui select[disabled] {
+    background-color: #24242a;
+    color: #9a9aa3;
+  }
+  .swagger-ui .btn { border-color: #5a5a60; background: transparent; box-shadow: none; }
+  .swagger-ui .btn.execute { background: #4990e2; border-color: #4990e2; color: #fff; }
+  .swagger-ui .btn.cancel { border-color: #ff7a7a; color: #ff7a7a; }
+
+  /* Icons drawn black on white: light here */
+  .swagger-ui svg.arrow, .swagger-ui .arrow, .swagger-ui .expand-operation svg, .swagger-ui .opblock-control-arrow svg,
+  .swagger-ui .opblock-summary-control svg, .swagger-ui .opblock-tag svg, .swagger-ui .models-control svg,
+  .swagger-ui .authorization__btn svg, .swagger-ui .copy-to-clipboard button, .swagger-ui .view-line-link {
+    fill: #e6e6e8 !important;
+  }
+  .swagger-ui .model-toggle:after { filter: invert(0.9); }
+
+  /* Swagger's buttons that look like text: no grey button face (the dark colour scheme's) */
+  .swagger-ui button.model-box-control, .swagger-ui .model-box-control, .swagger-ui .models-control,
+  .swagger-ui .opblock-summary-control, .swagger-ui .opblock-control-arrow, .swagger-ui .expand-operation,
+  .swagger-ui .opblock-tag button, .swagger-ui button.expand-methods, .swagger-ui .model-box .model-toggle,
+  .swagger-ui section.models button, .swagger-ui .json-schema-2020-12-accordion,
+  .swagger-ui .json-schema-2020-12-expand-deep-button {
+    background: transparent !important;
+    color: inherit;
+  }
+  .swagger-ui section.models .model-container .model-title, .swagger-ui .model-title__text,
+  .swagger-ui .json-schema-2020-12__title, .swagger-ui .json-schema-2020-12-accordion__children {
+    color: #e6e6e8 !important;
+  }
+  .swagger-ui .json-schema-2020-12-expand-deep-button { color: #9a9aa3 !important; }
+}

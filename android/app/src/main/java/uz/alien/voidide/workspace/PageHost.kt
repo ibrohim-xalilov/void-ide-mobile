@@ -16,9 +16,41 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
+import uz.alien.voidide.ui.theme.Spacing
+import uz.alien.voidide.ui.theme.VoidMono
+import uz.alien.voidide.ui.theme.VoidTheme
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.runtime.Composable
@@ -37,8 +69,9 @@ import uz.alien.voidide.runner.PythonRunner.Line
 import uz.alien.voidide.runner.PythonRunner.Span
 import uz.alien.voidide.runner.PythonRunner.Stream
 import uz.alien.voidide.ui.components.PageDialog
-import java.io.ByteArrayInputStream
 import java.io.File
+import java.io.SequenceInputStream
+import java.util.Collections
 
 /**
  * The workspace's one browser, alive as long as the workspace (not only while its window shows),
@@ -65,6 +98,22 @@ class PageHost(private val context: Context, private val file: (String) -> File?
     var server by mutableStateOf<String?>(null)
         private set
 
+    /** What the address bar shows: the page's file (`about.html`), or the server's `127.0.0.1:8000/docs`. */
+    var address by mutableStateOf("")
+        private set
+    var canGoBack by mutableStateOf(false)
+        private set
+
+    /** The page is scrolled down from its top: its content goes under the address bar. */
+    var scrolled by mutableStateOf(false)
+        private set
+
+    /** The page's own background: the address bar floats on it, so it reads as part of the page. */
+    var background by mutableStateOf(Color.White)
+        private set
+    var canGoForward by mutableStateOf(false)
+        private set
+
     /** A dialog the page's script waits on, or null. */
     var asking by mutableStateOf<JsAsk?>(null)
         private set
@@ -81,6 +130,7 @@ class PageHost(private val context: Context, private val file: (String) -> File?
         private set
 
     private fun newView(): WebView = WebView(context).apply {
+        setOnScrollChangeListener { v, _, scrollY, _, _ -> if (v === view) scrolled = scrollY > 0 }
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true   // localStorage, as in a real browser
         settings.allowFileAccess = false
@@ -93,14 +143,32 @@ class PageHost(private val context: Context, private val file: (String) -> File?
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 if (request.url.host != PAGE_HOST) {
                     val asset = OfflineAssets.forUrl(request.url.toString()) ?: return null
-                    return WebResourceResponse(asset.mimeType, "utf-8", context.assets.open(asset.path))
+                    // Our own additions (Swagger UI's phone and night rules) come right after the file
+                    val parts = listOfNotNull(asset.path, asset.then).map { context.assets.open(it) }
+                    return WebResourceResponse(asset.mimeType, "utf-8", SequenceInputStream(Collections.enumeration(parts)))
                 }
-                val found = request.url.path?.let(file)
-                    ?: return WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(ByteArray(0)))
+                val path = request.url.path.orEmpty()
+                val found = file(path) ?: return notFound(path.trimStart('/'))
                 val extension = found.extension.lowercase()
                 val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: TEXT_TYPES[extension] ?: "application/octet-stream"
                 val text = mime.startsWith("text/") || mime.endsWith("javascript") || mime.endsWith("json")
-                return WebResourceResponse(mime, if (text) "utf-8" else null, found.inputStream())
+                // No other site inside the page either (an iframe): this is the learner's page, not a browser
+                return WebResourceResponse(mime, if (text) "utf-8" else null, 200, "OK", mapOf("Content-Security-Policy" to FRAME_POLICY), found.inputStream())
+            }
+
+            override fun onPageFinished(view: WebView, url: String) {
+                if (view !== this@PageHost.view || !allowed(Uri.parse(url))) return
+                view.evaluateJavascript(BACKGROUND_SCRIPT) { json ->
+                    RGB.find(json)?.destructured?.let { (r, g, b) -> this@PageHost.background = Color(r.toInt(), g.toInt(), b.toInt()) }
+                }
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                if (view !== this@PageHost.view) return
+                val uri = Uri.parse(url)
+                if (allowed(uri)) address = shown(uri)
+                canGoBack = view.canGoBack()
+                canGoForward = view.canGoForward()
             }
 
             override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
@@ -112,6 +180,7 @@ class PageHost(private val context: Context, private val file: (String) -> File?
             // A load (a new page, a reload, a link) starts the console afresh, as a browser's does:
             // what it shows is about the page as it is now
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                if (view === this@PageHost.view) scrolled = false
                 val uri = Uri.parse(url)
                 if (!allowed(uri)) return
                 log.clear()
@@ -170,10 +239,27 @@ class PageHost(private val context: Context, private val file: (String) -> File?
         view.loadUrl(baseUrl)
     }
 
-    /** The server's [path] (`/docs`). */
-    fun open(path: String) {
-        server?.let { view.loadUrl(it.trimEnd('/') + path) }
+    /**
+     * Goes where the address bar says: a path on what is shown (`about.html`, `/todos`), or a whole
+     * address of the project's page or of the phone's server. Anything else is not followed.
+     */
+    fun go(input: String) {
+        val text = input.trim()
+        if (text.isEmpty()) return
+        val target = when {
+            "://" in text -> Uri.parse(text)
+            text.startsWith("127.0.0.1") || text.startsWith("localhost") -> Uri.parse("http://$text")
+            else -> {
+                val origin = server?.let { Uri.parse(it) }?.let { "${it.scheme}://${it.authority}" } ?: "https://$PAGE_HOST"
+                Uri.parse(origin + "/" + text.trimStart('/'))
+            }
+        }
+        if (allowed(target)) view.loadUrl(target.toString())
     }
+
+    fun back() { if (view.canGoBack()) view.goBack() }
+
+    fun forward() { if (view.canGoForward()) view.goForward() }
 
     fun reload() = view.reload()
 
@@ -183,6 +269,7 @@ class PageHost(private val context: Context, private val file: (String) -> File?
         entry = null
         server = null
         revision = -1
+        address = ""
         answer(null)
         view.loadUrl("about:blank")
     }
@@ -244,6 +331,22 @@ class PageHost(private val context: Context, private val file: (String) -> File?
         lines = log.toList()
     }
 
+    /** A page saying the project has no [name] (the browser's own error page is the internet's). */
+    private fun notFound(name: String): WebResourceResponse {
+        val message = context.getString(R.string.page_not_found, name)
+            .replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        val html = "<!DOCTYPE html><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width\">" +
+            "<p style=\"font: 16px system-ui, sans-serif; color: #555; padding: 24px\">$message</p>"
+        return WebResourceResponse("text/html", "utf-8", 404, "Not Found", emptyMap(), html.byteInputStream())
+    }
+
+    /** [uri] as the address bar says it: a file of the project, or the server's address and path. */
+    private fun shown(uri: Uri): String {
+        val query = uri.encodedQuery?.let { "?$it" }.orEmpty()
+        return if (uri.host == PAGE_HOST) uri.path.orEmpty().trimStart('/') + query
+        else "${uri.authority}${uri.path.orEmpty()}$query"
+    }
+
     /** Where the browser may go: the project's page, or the learner's server on this phone. */
     private fun allowed(uri: Uri) = uri.host == PAGE_HOST ||
         (uri.scheme == "http" && (uri.host == "127.0.0.1" || uri.host == "localhost"))
@@ -252,6 +355,24 @@ class PageHost(private val context: Context, private val file: (String) -> File?
         /** The address the project's web page is served at (only inside the app's browser). */
         const val PAGE_HOST = "void.page"
         const val MAX_LINES = 1000
+
+        /**
+         * The colour the page is drawn on: html's background, else body's (as CSS paints the
+         * canvas), else the canvas itself: dark (Chrome's #121212) for a page that takes a dark
+         * colour scheme (CSS `color-scheme`, or its `<meta name="color-scheme">`, which the computed
+         * style does not show) while the phone is in night mode (a JSON response, say), else white.
+         */
+        const val BACKGROUND_SCRIPT = "(() => { const seen = c => c && c !== 'transparent' && !/rgba\\(.*, 0\\)$/.test(c);" +
+            " const html = getComputedStyle(document.documentElement).backgroundColor;" +
+            " const body = document.body ? getComputedStyle(document.body).backgroundColor : '';" +
+            " if (seen(html)) return html; if (seen(body)) return body;" +
+            " const dark = matchMedia('(prefers-color-scheme: dark)').matches &&" +
+            " /dark/.test(getComputedStyle(document.documentElement).colorScheme + ' ' +" +
+            " (document.querySelector('meta[name=color-scheme]')?.content || ''));" +
+            " return dark ? 'rgb(18, 18, 18)' : 'rgb(255, 255, 255)'; })()"
+        val RGB = Regex("""rgba?\((\d+), (\d+), (\d+)""")
+        /** Frames of the page itself and of the phone's server only. */
+        const val FRAME_POLICY = "frame-src 'self' http://127.0.0.1:* http://localhost:*"
         const val MAX_LINE_CHARS = 2000
 
         /** Types Android may not know by extension. */
@@ -299,26 +420,99 @@ class PageHost(private val context: Context, private val file: (String) -> File?
 class JsAsk(val message: String, val input: String?, val cancellable: Boolean, val result: JsResult)
 
 /**
- * The [host]'s browser in the Web window, with what it shows (the page's file, or the server's
- * address with its / and /docs) and Reload.
+ * The [host]'s browser in the Web window: its address bar on top (a floating pill the width of
+ * the window, apart from the page, so it hides none of it) and the page under it.
  */
 @Composable
 fun PagePanel(host: PageHost, modifier: Modifier = Modifier) {
-    Box(modifier) {
-        // The workspace's WebView: taken from where it was last shown (a new one only after its renderer went)
-        key(host.view) {
-            AndroidView(
-                factory = { host.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
-                onRelease = { (it.parent as? ViewGroup)?.removeView(it) },
-                modifier = Modifier.fillMaxSize().background(Color.White),
+    // The bar's strip is in the page's own colour: the pill floats on the page, hiding none of it
+    Column(modifier.background(host.background)) {
+        AddressBar(host)
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            // The workspace's WebView: taken from where it was last shown (a new one only after its renderer went)
+            key(host.view) {
+                AndroidView(
+                    factory = { host.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
+                    onRelease = { (it.parent as? ViewGroup)?.removeView(it) },
+                    modifier = Modifier.fillMaxSize().background(Color.White),
+                )
+            }
+            // Scrolled content fades out under the bar instead of being cut on a line. Only once it
+            // is scrolled: at the top the page's first line shows as it is. Drawn over the page,
+            // not in it: the learner's page stays as they wrote it
+            val fade by animateFloatAsState(if (host.scrolled) 1f else 0f, label = "page fade")
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .height(PAGE_FADE_HEIGHT)
+                    .graphicsLayer { alpha = fade }
+                    .background(Brush.verticalGradient(listOf(host.background, host.background.copy(alpha = 0f)))),
             )
-        }
-        PageTools(leading = { ToolText(host.title) }) {
-            if (host.server != null) listOf("/", "/docs").forEach { path -> ToolChip(path) { host.open(path) } }
-            ToolButton(Icons.Outlined.Refresh, R.string.action_reload, host::reload)
         }
     }
 }
+
+/**
+ * ← → through the page's history, its address (the page's file, or the server's address and
+ * path), and Reload. The address can be typed over: another file of the project (`about.html`),
+ * another route of the server (`/todos`); nowhere else (see [PageHost.go]).
+ */
+@Composable
+private fun AddressBar(host: PageHost) {
+    val focus = LocalFocusManager.current
+    // While typing: the text typed; else the address as it is
+    var typed by remember { mutableStateOf<TextFieldValue?>(null) }
+    // The tap that focuses the field also places the cursor: it must not undo the selection
+    var selectOnFocus by remember { mutableStateOf(false) }
+    val go = {
+        typed?.let { host.go(it.text) }
+        typed = null
+        focus.clearFocus()
+    }
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .padding(Spacing.s)
+            .height(ADDRESS_BAR_HEIGHT)
+            .clip(CircleShape)
+            .background(MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.85f))
+            .padding(horizontal = Spacing.xs),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        ToolButton(Icons.AutoMirrored.Rounded.ArrowBack, R.string.action_back, host::back, enabled = host.canGoBack)
+        ToolButton(Icons.AutoMirrored.Rounded.ArrowForward, R.string.action_forward, host::forward, enabled = host.canGoForward)
+        val label = stringResource(R.string.page_address)
+        BasicTextField(
+            value = typed ?: TextFieldValue(host.address),
+            onValueChange = { value ->
+                val keepSelection = selectOnFocus && value.text == typed?.text
+                selectOnFocus = false
+                if (!keepSelection) typed = value
+            },
+            singleLine = true,
+            textStyle = VoidMono.copy(color = MaterialTheme.colorScheme.onSurfaceVariant),
+            cursorBrush = SolidColor(VoidTheme.colors.brand),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Go, autoCorrectEnabled = false),
+            keyboardActions = KeyboardActions(onGo = { go() }),
+            modifier = Modifier
+                .weight(1f)
+                .padding(horizontal = Spacing.s)
+                .semantics { contentDescription = label }
+                .onFocusChanged {
+                    // A tap selects the whole address, to type another over it
+                    if (it.isFocused && typed == null) {
+                        typed = TextFieldValue(host.address, TextRange(0, host.address.length))
+                        selectOnFocus = true
+                    }
+                    if (!it.isFocused) typed = null
+                },
+        )
+        ToolButton(Icons.Outlined.Refresh, R.string.action_reload, host::reload)
+    }
+}
+
+private val ADDRESS_BAR_HEIGHT = 36.dp
+private val PAGE_FADE_HEIGHT = 16.dp
 
 /** alert(), confirm() and prompt() of the [host]'s page, whichever window shows. */
 @Composable

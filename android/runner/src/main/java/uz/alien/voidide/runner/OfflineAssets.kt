@@ -9,7 +9,8 @@ package uz.alien.voidide.runner
  */
 object OfflineAssets {
 
-    data class Asset(val path: String, val mimeType: String)
+    /** [then]: another asset served right after this one, as one file (our additions to it). */
+    data class Asset(val path: String, val mimeType: String, val then: String? = null)
 
     private const val SWAGGER_PREFIX = "/npm/swagger-ui-dist@"
 
@@ -21,7 +22,8 @@ object OfflineAssets {
         return when {
             host == "cdn.jsdelivr.net" && path.startsWith(SWAGGER_PREFIX) -> when (path.substringAfterLast('/')) {
                 "swagger-ui-bundle.js" -> Asset("swagger/swagger-ui-bundle.js", "application/javascript")
-                "swagger-ui.css" -> Asset("swagger/swagger-ui.css", "text/css")
+                // With our own rules after it: a phone screen, night mode
+                "swagger-ui.css" -> Asset("swagger/swagger-ui.css", "text/css", then = "swagger/swagger-ui-void.css")
                 else -> null
             }
             host == "fastapi.tiangolo.com" && path == "/img/favicon.png" -> Asset("swagger/favicon-32x32.png", "image/png")

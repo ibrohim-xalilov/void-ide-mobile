@@ -83,6 +83,14 @@ class WorkspaceViewModel(
 
     // The view's own state while pinching, saved behind it: the stored value never pulls the
     // size back mid-gesture
+    private val _wrap = MutableStateFlow(false)
+    /** Long lines wrap (the menu's toggle, remembered for every project). */
+    val wrap: StateFlow<Boolean> = _wrap.asStateFlow()
+
+    private val _arrowKeys = MutableStateFlow(true)
+    /** The floating arrow keys show (the menu's toggle, remembered). */
+    val arrowKeys: StateFlow<Boolean> = _arrowKeys.asStateFlow()
+
     private val _textSize = MutableStateFlow(SettingsRepository.EDITOR_TEXT_SP_DEFAULT)
     val textSize: StateFlow<Float> = _textSize.asStateFlow()
 
@@ -118,6 +126,8 @@ class WorkspaceViewModel(
 
     init {
         viewModelScope.launch { _textSize.value = settings.editorTextSize.first() }
+        viewModelScope.launch { _wrap.value = settings.editorWrap.first() }
+        viewModelScope.launch { _arrowKeys.value = settings.arrowKeys.first() }
         if (project != null) {
             refreshTreeNow()
             // What ▶ starts first: a Python program, a page, a JavaScript program; else any text file
@@ -394,6 +404,18 @@ class WorkspaceViewModel(
     fun clearConsole() = runner.clearConsole()
 
     fun closeCanvas() = runner.closeCanvas()
+
+    fun toggleWrap() {
+        val on = !_wrap.value
+        _wrap.value = on
+        viewModelScope.launch { settings.setEditorWrap(on) }
+    }
+
+    fun toggleArrowKeys() {
+        val on = !_arrowKeys.value
+        _arrowKeys.value = on
+        viewModelScope.launch { settings.setArrowKeys(on) }
+    }
 
     fun changeTextSize(sp: Float) {
         _textSize.value = sp

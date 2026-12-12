@@ -3,6 +3,7 @@ package uz.alien.voidide.settings
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +30,20 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
     /** The code's text size in sp (a pinch in the editor changes it). */
     val editorTextSize: Flow<Float> = store.data.map { it[EDITOR_TEXT_SIZE] ?: EDITOR_TEXT_SP_DEFAULT }
 
+    /** Long lines wrap onto the next rows instead of scrolling sideways. */
+    val editorWrap: Flow<Boolean> = store.data.map { it[EDITOR_WRAP] ?: false }
+
+    suspend fun setEditorWrap(on: Boolean) {
+        store.edit { it[EDITOR_WRAP] = on }
+    }
+
+    /** The floating arrow keys over the code and the console (moving the cursor). */
+    val arrowKeys: Flow<Boolean> = store.data.map { it[ARROW_KEYS] ?: true }
+
+    suspend fun setArrowKeys(on: Boolean) {
+        store.edit { it[ARROW_KEYS] = on }
+    }
+
     suspend fun setEditorTextSize(sp: Float) {
         store.edit { it[EDITOR_TEXT_SIZE] = sp }
     }
@@ -37,5 +52,7 @@ class SettingsRepository(private val store: DataStore<Preferences>) {
         const val EDITOR_TEXT_SP_DEFAULT = 13f
         private val THEME_MODE = stringPreferencesKey("theme_mode")
         private val EDITOR_TEXT_SIZE = floatPreferencesKey("editor_text_size")
+        private val EDITOR_WRAP = booleanPreferencesKey("editor_wrap")
+        private val ARROW_KEYS = booleanPreferencesKey("arrow_keys")
     }
 }

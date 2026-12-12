@@ -93,6 +93,8 @@ fun CodeEditor(
     revision: Int,
     theme: EditorTheme,
     textSizeSp: Float,
+    /** Long lines wrap onto the next rows (continuing one indent deeper), or scroll sideways. */
+    wrap: Boolean,
     onTextSizeChange: (Float) -> Unit,
     /** The text changed (typed, helped, picked): the screen's own reaction to it. */
     onTextChange: (String) -> Unit,
@@ -121,6 +123,7 @@ fun CodeEditor(
             update = { view ->
                 if (view.theme != theme) view.theme = theme
                 view.textSizeSp = textSizeSp
+                view.wrap = wrap
                 view.language = language
                 bridge?.takeSession(revision)
                 view.breakpoints = breakpoints

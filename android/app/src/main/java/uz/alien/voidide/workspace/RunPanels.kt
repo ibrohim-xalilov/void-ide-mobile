@@ -23,13 +23,11 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.foundation.text.selection.DisableSelection
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -118,14 +116,6 @@ fun ToolText(text: String) {
     )
 }
 
-/** A path chip in [PageTools] (the web page's "/", "/docs"). */
-@Composable
-fun ToolChip(text: String, onClick: () -> Unit) {
-    TextButton(onClick = onClick, modifier = Modifier.height(TOOLS_HEIGHT), contentPadding = PaddingValues(horizontal = Spacing.s)) {
-        Text(text, style = VoidMono)
-    }
-}
-
 private val TOOLS_HEIGHT = 36.dp
 
 /**
@@ -149,7 +139,6 @@ fun ConsolePanel(
     inputFocus: FocusRequester,
     waiting: Boolean,
     onSend: () -> Unit,
-    onClear: () -> Unit,
     onGoToLine: (file: String, line: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -186,9 +175,6 @@ fun ConsolePanel(
                         }
                 }
             }
-        }
-        PageTools {
-            ToolButton(Icons.Outlined.CleaningServices, R.string.action_clear_console, onClear, enabled = lines.isNotEmpty())
         }
     }
 }

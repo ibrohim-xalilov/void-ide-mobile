@@ -122,6 +122,11 @@
     <string name="result_database">Database</string>
     <string name="result_bot">Bot</string>
     <string name="action_more">More</string>
+    <!-- The floating cursor keys (△ ◁ ▷ ▽) over the code and the console -->
+    <string name="menu_show_arrow_keys">Show arrow keys</string>
+    <string name="menu_hide_arrow_keys">Hide arrow keys</string>
+    <string name="menu_wrap_on">Wrap long lines</string>
+    <string name="menu_wrap_off">Don\'t wrap lines</string>
 
     <!-- Running the program: the console and its panels -->
     <string name="action_stop">Stop</string>
@@ -138,6 +143,11 @@
     <string name="debug_output_more">+%1$d</string>
     <string name="action_clear_console">Clear console</string>
     <string name="action_reload">Reload</string>
+    <string name="action_forward">Forward</string>
+    <!-- The web page window's address field (for screen readers) -->
+    <string name="page_address">Page address</string>
+    <!-- Shown in the web page window for an address with no file. %1$s: the path asked for -->
+    <string name="page_not_found">This project has no file %1$s.</string>
     <string name="action_close">Close</string>
     <string name="console_empty">Press ▶ to run the code. What it prints shows up here.</string>
     <!-- The runner's own lines in the console -->
