@@ -27,7 +27,7 @@
 
     <!-- Projects -->
     <string name="projects_empty_title">No projects yet</string>
-    <string name="projects_empty_message">Tap + to start one: a console program, a drawing, a bot or a web API.</string>
+    <string name="projects_empty_message">Tap + to start one: a console program, a drawing, a bot, a web API, a web page or a JavaScript program.</string>
     <string name="projects_new">New project</string>
     <!-- %1$s: when, in the phone's words ("5 minutes ago", "Yesterday") -->
     <string name="projects_opened">Opened %1$s</string>

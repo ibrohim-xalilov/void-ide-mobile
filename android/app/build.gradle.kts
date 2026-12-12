@@ -14,8 +14,8 @@ android {
         applicationId = "uz.alien.voidide"
         minSdk = 24
         targetSdk = 37
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "1.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         ndk {
@@ -41,9 +41,15 @@ android {
             }
         }
     }
-    // Release (R8) APK on a phone, signed with the debug key: ./gradlew assembleRelease -Pvoid.testRelease
+    // Release (R8) APK to try on a phone, signed with the debug key, as uz.alien.voidide.prerelease:
+    // ./gradlew assembleRelease -Pvoid.testRelease
     if (providers.gradleProperty("void.testRelease").isPresent) {
-        buildTypes.getByName("release").signingConfig = signingConfigs.getByName("debug")
+        buildTypes.getByName("release").apply {
+            signingConfig = signingConfigs.getByName("debug")
+            // Beside the store app on the same phone (its own data), not over it
+            applicationIdSuffix = ".prerelease"
+            versionNameSuffix = "-prerelease"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_11
