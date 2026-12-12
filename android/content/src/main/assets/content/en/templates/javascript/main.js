@@ -1,4 +1,7 @@
 // A JavaScript program: console.log() prints, prompt() asks in the console.
+//
+// prompt() is real JavaScript: in a browser it shows a dialog, here it asks in
+// the console. Node.js has no prompt(); there you read input with "readline".
 
 const name = prompt("What is your name? ");
 console.log(`Hello, ${name}!`);

@@ -110,6 +110,9 @@ class WorkspaceViewModel(
     val pageRevision: StateFlow<Int> = _pageRevision.asStateFlow()
     private var pageReload: Job? = null
 
+    /** The Python file the last run started from: the runner calls it main.py. */
+    private var runEntry: String? = null
+
     /** The file the current Debug run started from: the runner calls it main.py. */
     private var debugEntry: String? = null
 
@@ -169,6 +172,12 @@ class WorkspaceViewModel(
             _current.value = next
             next?.let(::showInTy)
         }
+    }
+
+    /** Closes every tab but [path]'s (which is then shown). */
+    fun closeOthers(path: String) {
+        _openFiles.value.filter { it != path }.forEach(::close)
+        open(path)
     }
 
     /**
@@ -281,42 +290,49 @@ class WorkspaceViewModel(
         data class Script(val entry: String) : Started
     }
 
-    fun run(debug: Boolean = false): Started? {
+    /**
+     * Runs [file], or the project's own program when null ([entry]): saved first. A Python file
+     * runs in the runner (from its folder, with the project's .env in os.environ; a [debug] run
+     * stops at the breakpoints, see [resume]); an HTML file shows as a page; a JavaScript file is
+     * for the screen's [ScriptHost] to run (it needs a browser).
+     */
+    fun run(debug: Boolean = false, file: String? = null): Started? {
         val p = project ?: return null
         saveAll()
-        pageEntry(p)?.let { entry ->
-            _page.value = entry
-            _pageRevision.value++
-            return Started.Page
+        val target = file ?: entry() ?: return null
+        when (Language.of(target)) {
+            Language.Html -> {
+                _page.value = target
+                _pageRevision.value++
+                return Started.Page
+            }
+            Language.JavaScript -> {
+                _page.value = null
+                return Started.Script(target)
+            }
+            else -> {}
         }
         _page.value = null
-        scriptEntry(p)?.let { return Started.Script(it) }
-        val entry = ProjectStore.MAIN.takeIf { store.exists(p, it) } ?: _current.value?.takeIf(::isPython) ?: return null
         val env = if (store.exists(p, ProjectStore.ENV)) EnvFile.parse(store.read(p, ProjectStore.ENV)) else emptyMap()
-        debugEntry = entry.takeIf { debug }
-        runner.run(session(entry).state.text, env = env, cwd = p.dir, breakpoints = if (debug) runnerBreakpoints(entry) else null)
+        runEntry = target
+        debugEntry = target.takeIf { debug }
+        runner.run(session(target).state.text, env = env, cwd = p.dir, breakpoints = if (debug) runnerBreakpoints(target) else null)
         return Started.Python
     }
 
     /**
-     * The JavaScript file ▶ runs as a program (as `node main.js` would), or null: not with a
-     * main.py or a page (pageEntry comes first); the shown .js file, else main.js.
+     * What ▶ runs, whichever file is shown: the project's program (main.py, else its page
+     * index.html, else main.js), or in a project without one the shown file, if it can run.
      */
-    private fun scriptEntry(p: ProjectStore.Project): String? {
-        if (store.exists(p, ProjectStore.MAIN)) return null
-        _current.value?.takeIf { Language.of(it) == Language.JavaScript }?.let { return it }
-        return MAIN_JS.takeIf { store.exists(p, it) }
+    fun entry(): String? {
+        val p = project ?: return null
+        return listOf(ProjectStore.MAIN, INDEX, MAIN_JS).firstOrNull { store.exists(p, it) }
+            ?: _current.value?.takeIf(::canRun)
     }
 
-    /**
-     * The HTML file ▶ shows as a page, or null for a Python run: a project with a main.py runs
-     * it (its templates/ are the server's); else the shown .html file, else index.html.
-     */
-    private fun pageEntry(p: ProjectStore.Project): String? {
-        if (store.exists(p, ProjectStore.MAIN)) return null
-        _current.value?.takeIf { Language.of(it) == Language.Html }?.let { return it }
-        return INDEX.takeIf { store.exists(p, it) }
-    }
+    /** Python, a page or a JavaScript program: a file ▶ can start. */
+    fun canRun(path: String) = Language.of(path) in RUNNABLE
+
 
     /**
      * The project's file a web page asks for ([path] as in its address), or null: none, or
@@ -345,7 +361,7 @@ class WorkspaceViewModel(
 
     /** The project's file the runner names [name] (it calls the run file main.py). */
     fun projectFile(name: String): String =
-        if (name == PythonRunner.FILENAME) debugEntry ?: ProjectStore.MAIN else name
+        if (name == PythonRunner.FILENAME) debugEntry ?: runEntry ?: ProjectStore.MAIN else name
 
     /** The breakpoints as the runner counts them: [entry] as main.py, lines from 1. */
     private fun runnerBreakpoints(entry: String): Map<String, Set<Int>> =
@@ -427,5 +443,6 @@ class WorkspaceViewModel(
         /** The program ▶ runs in a JavaScript project when the shown file is not one. */
         const val MAIN_JS = "main.js"
         val WEB_LANGUAGES = setOf(Language.Html, Language.Css, Language.JavaScript)
+        val RUNNABLE = setOf(Language.Python, Language.Html, Language.JavaScript)
     }
 }

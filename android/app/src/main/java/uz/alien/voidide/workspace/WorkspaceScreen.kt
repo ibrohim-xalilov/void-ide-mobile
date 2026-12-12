@@ -39,7 +39,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Redo
 import androidx.compose.material.icons.automirrored.rounded.Undo
 import androidx.compose.material.icons.outlined.AutoFixHigh
-import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Stop
@@ -392,9 +391,14 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                     Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.action_stop))
                 }
             } else {
-                RunButton(onRun = { debug ->
+                // Long press: the shown file, when ▶ runs another (main.py while helpers.js shows)
+                val entry = remember(currentFile, tree) { vm.entry() }
+                RunButton(
+                    thisFile = currentFile?.takeIf { it != entry && vm.canRun(it) },
+                    canDebug = entry != null && vm.isPython(entry),
+                ) { debug, file ->
                     // A web page has no run to follow: it shows, and that is all
-                    when (val started = vm.run(debug)) {
+                    when (val started = vm.run(debug, file)) {
                         WorkspaceViewModel.Started.Page -> {
                             showResult(ResultKind.Web)
                             return@RunButton
@@ -409,7 +413,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                     // for reading: the keyboard goes (it comes back for input())
                     if (debug) keyboard?.hide() else if (keyboardUp) focusConsole = true
                     stepsOffCode = false
-                })
+                }
             }
             if (remember { context.isDebuggable() }) PreviewMenu(preview, onToggle = { preview = !preview })
         },
@@ -438,6 +442,8 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                     selectedResult = if (onCode) null else shown,
                     running = busy,
                     onFile = { i -> vm.open(openFiles[i]); showCode() },
+                    onCloseFile = { i -> vm.close(openFiles[i]) },
+                    onCloseOthers = { i -> vm.closeOthers(openFiles[i]) },
                     onResult = ::showResult,
                     tone = Color.Transparent,
                     selectedBackground = Color(theme.background),
@@ -517,11 +523,8 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                         // The file's tools: Format (Python), and × to close its tab
                                         // (the tab row has no room for one). Not while debugging: the
                                         // code is read then, its top lines with their values in full view
-                                        if (!debugging && !endHold) PageTools {
-                                            if (vm.isPython(path)) {
-                                                ToolButton(Icons.Outlined.AutoFixHigh, R.string.action_format, vm::format)
-                                            }
-                                            ToolButton(Icons.Outlined.Close, R.string.action_close_file, { vm.close(path) })
+                                        if (!debugging && !endHold && vm.isPython(path)) PageTools {
+                                            ToolButton(Icons.Outlined.AutoFixHigh, R.string.action_format, vm::format)
                                         }
                                     }
                                 }
@@ -641,7 +644,13 @@ private fun ResultPage(
  * the other ways to run (Debug), so the top bar stays as small as it is.
  */
 @Composable
-private fun RunButton(onRun: (debug: Boolean) -> Unit) {
+private fun RunButton(
+    /** The shown file, offered to run on its own (its name), or null. */
+    thisFile: String?,
+    /** What ▶ runs is Python: Debug is offered. */
+    canDebug: Boolean,
+    onRun: (debug: Boolean, file: String?) -> Unit,
+) {
     var menu by remember { mutableStateOf(false) }
     Box {
         Box(
@@ -653,7 +662,7 @@ private fun RunButton(onRun: (debug: Boolean) -> Unit) {
                     onClickLabel = stringResource(R.string.action_run),
                     onLongClickLabel = stringResource(R.string.run_more),
                     onLongClick = { menu = true },
-                    onClick = { onRun(false) },
+                    onClick = { onRun(false, null) },
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -661,7 +670,13 @@ private fun RunButton(onRun: (debug: Boolean) -> Unit) {
         }
         // Not focusable: opening it must not take the keyboard away
         VoidMenu(expanded = menu, onDismissRequest = { menu = false }, focusable = false) {
-            VoidMenuItem(stringResource(R.string.action_debug), onClick = { menu = false; onRun(true) }, icon = Icons.Outlined.BugReport)
+            if (thisFile != null) {
+                VoidMenuItem(stringResource(R.string.run_file, thisFile.substringAfterLast('/')), onClick = { menu = false; onRun(false, thisFile) },
+                    icon = Icons.Rounded.PlayArrow)
+            }
+            if (canDebug) {
+                VoidMenuItem(stringResource(R.string.action_debug), onClick = { menu = false; onRun(true, null) }, icon = Icons.Outlined.BugReport)
+            }
         }
     }
 }

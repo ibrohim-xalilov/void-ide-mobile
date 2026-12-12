@@ -1,28 +1,15 @@
 package uz.alien.voidide.workspace
 
 import androidx.annotation.StringRes
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
-import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.mutableStateMapOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.layout.onPlaced
-import androidx.compose.ui.layout.positionInParent
-import androidx.compose.ui.unit.toSize
-import kotlinx.coroutines.launch
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
@@ -33,10 +20,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.ClearAll
+import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.SmartToy
@@ -52,18 +40,35 @@ import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.layout.positionInParent
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
+import kotlinx.coroutines.launch
 import uz.alien.voidide.R
+import uz.alien.voidide.ui.components.VoidMenu
+import uz.alien.voidide.ui.components.VoidMenuItem
 import uz.alien.voidide.ui.theme.Spacing
 import uz.alien.voidide.ui.theme.VoidMono
 import uz.alien.voidide.ui.theme.VoidTheme
@@ -102,6 +107,9 @@ fun WorkspaceTabs(
     selectedResult: ResultKind?,
     running: Boolean,
     onFile: (Int) -> Unit,
+    /** A file tab's menu (long press): close it, close the others. */
+    onCloseFile: (Int) -> Unit,
+    onCloseOthers: (Int) -> Unit,
     onResult: (ResultKind) -> Unit,
     /** The row's own tone (a step off the page's background). */
     tone: Color,
@@ -124,8 +132,16 @@ fun WorkspaceTabs(
             pill = colors.pill,
             modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
         ) { i, place ->
-            Tab(selected = i == selectedFile, colors = colors, onClick = { onFile(i) }, modifier = place) { color ->
+            var menu by remember { mutableStateOf(false) }
+            Tab(selected = i == selectedFile, colors = colors, onClick = { onFile(i) }, onLongClick = { menu = true }, modifier = place) { color ->
                 Text(files[i], style = VoidMono, color = color, maxLines = 1, modifier = Modifier.padding(horizontal = Spacing.m))
+                // Not focusable: opening it must not take the keyboard away
+                VoidMenu(expanded = menu, onDismissRequest = { menu = false }, focusable = false) {
+                    VoidMenuItem(stringResource(R.string.action_close_file), onClick = { menu = false; onCloseFile(i) }, icon = Icons.Outlined.Close)
+                    if (files.size > 1) {
+                        VoidMenuItem(stringResource(R.string.action_close_others), onClick = { menu = false; onCloseOthers(i) }, icon = Icons.Outlined.ClearAll)
+                    }
+                }
             }
         }
         // Between the two groups: files scroll, results stay
@@ -251,6 +267,7 @@ private fun Tab(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     label: String? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable (Color) -> Unit,
 ) {
     val color by animateColorAsState(if (selected) colors.selected else colors.other, label = "tab content")
@@ -258,12 +275,13 @@ private fun Tab(
         modifier
             .fillMaxHeight()
             .clip(CircleShape)
-            .selectable(
-                selected = selected,
-                role = Role.Tab,
+            .semantics { this.selected = selected }
+            .combinedClickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
+                role = Role.Tab,
                 onClick = onClick,
+                onLongClick = onLongClick,
             )
             .then(if (label != null) Modifier.semantics { contentDescription = label } else Modifier),
         contentAlignment = Alignment.Center,
