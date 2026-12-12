@@ -117,7 +117,8 @@ class WorkspaceViewModel(
         viewModelScope.launch { _textSize.value = settings.editorTextSize.first() }
         if (project != null) {
             refreshTreeNow()
-            val first = ProjectStore.MAIN.takeIf { store.exists(project, it) }
+            // What ▶ starts first: a Python program, a page, a JavaScript program; else any text file
+            val first = listOf(ProjectStore.MAIN, INDEX, MAIN_JS).firstOrNull { store.exists(project, it) }
                 ?: _tree.value.firstOrNull { !it.isDir && it.isText }?.path
             first?.let(::open)
             // ty reads the libraries' sources, which the runner puts on disk while it warms up
@@ -272,20 +273,39 @@ class WorkspaceViewModel(
      * project's folder, with the values of its .env in os.environ. A [debug] run stops at the
      * breakpoints (or at its first line when there are none): see [resume].
      */
-    fun run(debug: Boolean = false): Boolean {
-        val p = project ?: return false
+    /** What ▶ started: a Python program (in the runner), a web page, or a JavaScript program. */
+    sealed interface Started {
+        data object Python : Started
+        data object Page : Started
+        /** [entry] is to be run by the screen's [ScriptHost] (it needs a browser). */
+        data class Script(val entry: String) : Started
+    }
+
+    fun run(debug: Boolean = false): Started? {
+        val p = project ?: return null
         saveAll()
         pageEntry(p)?.let { entry ->
             _page.value = entry
             _pageRevision.value++
-            return true
+            return Started.Page
         }
         _page.value = null
-        val entry = ProjectStore.MAIN.takeIf { store.exists(p, it) } ?: _current.value?.takeIf(::isPython) ?: return false
+        scriptEntry(p)?.let { return Started.Script(it) }
+        val entry = ProjectStore.MAIN.takeIf { store.exists(p, it) } ?: _current.value?.takeIf(::isPython) ?: return null
         val env = if (store.exists(p, ProjectStore.ENV)) EnvFile.parse(store.read(p, ProjectStore.ENV)) else emptyMap()
         debugEntry = entry.takeIf { debug }
         runner.run(session(entry).state.text, env = env, cwd = p.dir, breakpoints = if (debug) runnerBreakpoints(entry) else null)
-        return false
+        return Started.Python
+    }
+
+    /**
+     * The JavaScript file ▶ runs as a program (as `node main.js` would), or null: not with a
+     * main.py or a page (pageEntry comes first); the shown .js file, else main.js.
+     */
+    private fun scriptEntry(p: ProjectStore.Project): String? {
+        if (store.exists(p, ProjectStore.MAIN)) return null
+        _current.value?.takeIf { Language.of(it) == Language.JavaScript }?.let { return it }
+        return MAIN_JS.takeIf { store.exists(p, it) }
     }
 
     /**
@@ -404,6 +424,8 @@ class WorkspaceViewModel(
         const val PAGE_RELOAD_DELAY_MS = 500L
         /** The page ▶ shows when the shown file is not one. */
         const val INDEX = "index.html"
+        /** The program ▶ runs in a JavaScript project when the shown file is not one. */
+        const val MAIN_JS = "main.js"
         val WEB_LANGUAGES = setOf(Language.Html, Language.Css, Language.JavaScript)
     }
 }

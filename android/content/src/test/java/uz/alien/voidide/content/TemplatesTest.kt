@@ -17,9 +17,9 @@ class TemplatesTest {
             .map { it to ProjectTemplate.parse(it.name, File(it, ContentRepository.TEMPLATE_JSON).readText()) }
 
     @Test
-    fun englishHasTheFourPlatformsInOrder() {
+    fun englishHasThePlatformsInOrder() {
         val all = templates(ContentRepository.FALLBACK).map { it.second }.sortedBy { it.order }
-        assertEquals(listOf("console", "canvas", "bot", "web"), all.map { it.id })
+        assertEquals(listOf("console", "canvas", "bot", "web", "javascript", "webpage"), all.map { it.id })
     }
 
     @Test
@@ -42,7 +42,8 @@ class TemplatesTest {
             for ((dir, t) in all) {
                 assertTrue("${t.id}: a title", t.title.isNotBlank())
                 assertTrue("${t.id}: what it is", t.about.isNotBlank())
-                assertTrue("${t.id}: starts at main.py", "main.py" in t.files)
+                // What ▶ starts: a Python program, a page, or a JavaScript program
+                assertTrue("${t.id}: starts at main.py, index.html or main.js", t.files.keys.any { it in setOf("main.py", "index.html", "main.js") })
                 assertTrue("${t.id}: words for the start dialog", t.intro.isNotBlank())
                 for (ask in t.asks) assertTrue("${t.id}: ${ask.key} goes to a file it has", ask.file in t.files)
                 for ((path, asset) in t.files) {

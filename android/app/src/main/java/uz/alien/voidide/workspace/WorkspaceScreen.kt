@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import uz.alien.voidide.R
+import uz.alien.voidide.ui.components.PageDialog
 import uz.alien.voidide.editor.core.Language
 import uz.alien.voidide.editor.theme.EditorTheme
 import uz.alien.voidide.editor.view.CodeView
@@ -145,11 +146,15 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
         vm.messages.collect { snackbar.showSnackbar(context.messageText(it), withDismissAction = true) }
     }
 
+    // A JavaScript program (▶ on a .js file): run in a browser of its own, unseen, into the console
+    val scriptHost = remember { ScriptHost(context, vm::pageFile, vm.runner) }
+    DisposableEffect(scriptHost) { onDispose { scriptHost.destroy() } }
+
     // The editor's own palette, its day or night variant with the app
     val dark = VoidTheme.colors.isDark
     val theme = remember(dark) { EditorTheme.resolve(EditorTheme.DEFAULT, systemDark = dark) }
-    val busy = status.busy
-    val waiting = status.phase == Phase.WaitingInput
+    val busy = status.busy || scriptHost.running != null
+    val waiting = status.phase == Phase.WaitingInput || scriptHost.waiting != null
     val debugging = status.debugging
     val pause = status.pause
     val pausedFile = pause?.let(vm::pausedFile)
@@ -181,6 +186,16 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
         }
     }
     PageDialogs(pageHost)
+    scriptHost.asking?.let { ask ->
+        PageDialog(
+            title = scriptHost.running.orEmpty(),
+            message = ask.message,
+            input = null,
+            cancellable = true,
+            onOk = { scriptHost.answer(true) },
+            onCancel = { scriptHost.answer(false) },
+        )
+    }
     var preview by rememberSaveable { mutableStateOf(false) }
     val results = buildList {
         add(ResultKind.Console)
@@ -281,7 +296,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     fun send() {
         val line = input.text.toString()
         input.clearText()
-        vm.sendInput(line)
+        if (scriptHost.running != null) scriptHost.send(line) else vm.sendInput(line)
         // Debug: the keyboard was up only for this answer; the program goes on to its next stop
         if (debugging) keyboard?.hide()
     }
@@ -373,15 +388,19 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                 Icon(Icons.AutoMirrored.Rounded.Redo, contentDescription = stringResource(R.string.editor_redo))
             }
             if (busy) {
-                IconButton(onClick = vm::stop) {
+                IconButton(onClick = { if (scriptHost.running != null) scriptHost.stop() else vm.stop() }) {
                     Icon(Icons.Rounded.Stop, contentDescription = stringResource(R.string.action_stop))
                 }
             } else {
                 RunButton(onRun = { debug ->
                     // A web page has no run to follow: it shows, and that is all
-                    if (vm.run(debug)) {
-                        showResult(ResultKind.Web)
-                        return@RunButton
+                    when (val started = vm.run(debug)) {
+                        WorkspaceViewModel.Started.Page -> {
+                            showResult(ResultKind.Web)
+                            return@RunButton
+                        }
+                        is WorkspaceViewModel.Started.Script -> scriptHost.run(started.entry)
+                        else -> {}
                     }
                     markStep()
                     // Debug is followed on the code (its input() too); a run, in the console

@@ -9,6 +9,7 @@ import android.webkit.ConsoleMessage
 import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.MimeTypeMap
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -22,6 +23,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -52,7 +54,7 @@ import java.io.File
  * alert(), confirm() and prompt() wait in [asking] for [PageDialogs].
  */
 @SuppressLint("SetJavaScriptEnabled")
-class PageHost(context: Context, private val file: (String) -> File?) {
+class PageHost(private val context: Context, private val file: (String) -> File?) {
 
     /** The project's HTML file shown, or null (none, or a server). */
     var entry by mutableStateOf<String?>(null)
@@ -71,7 +73,14 @@ class PageHost(context: Context, private val file: (String) -> File?) {
     var lines by mutableStateOf<List<Line>>(emptyList())
         private set
 
-    val view: WebView = WebView(context).apply {
+    /**
+     * The browser. A new one when the renderer went away (a JavaScript program that would not
+     * stop was ended, or the system reclaimed it): [PagePanel] shows whichever is current.
+     */
+    var view: WebView by mutableStateOf(newView())
+        private set
+
+    private fun newView(): WebView = WebView(context).apply {
         settings.javaScriptEnabled = true
         settings.domStorageEnabled = true   // localStorage, as in a real browser
         settings.allowFileAccess = false
@@ -92,6 +101,12 @@ class PageHost(context: Context, private val file: (String) -> File?) {
                 val mime = MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: TEXT_TYPES[extension] ?: "application/octet-stream"
                 val text = mime.startsWith("text/") || mime.endsWith("javascript") || mime.endsWith("json")
                 return WebResourceResponse(mime, if (text) "utf-8" else null, found.inputStream())
+            }
+
+            override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                if (view === this@PageHost.view) renew()
+                else view.destroy()
+                return true   // handled: the app goes on
             }
 
             // A load (a new page, a reload, a link) starts the console afresh, as a browser's does:
@@ -205,6 +220,17 @@ class PageHost(context: Context, private val file: (String) -> File?) {
         }
     }
 
+    /** The renderer is gone: a new browser, showing again what was shown. */
+    private fun renew() {
+        val old = view
+        (old.parent as? ViewGroup)?.removeView(old)
+        old.destroy()
+        asking = null
+        view = newView()
+        entry?.let { view.loadUrl("https://$PAGE_HOST/$it") }
+        server?.let { view.loadUrl(it) }
+    }
+
     fun destroy() {
         asking?.result?.cancel()
         (view.parent as? ViewGroup)?.removeView(view)
@@ -279,12 +305,14 @@ class JsAsk(val message: String, val input: String?, val cancellable: Boolean, v
 @Composable
 fun PagePanel(host: PageHost, modifier: Modifier = Modifier) {
     Box(modifier) {
-        AndroidView(
-            // The one WebView of the workspace: taken from where it was last shown, never made anew
-            factory = { host.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
-            onRelease = { (it.parent as? ViewGroup)?.removeView(it) },
-            modifier = Modifier.fillMaxSize().background(Color.White),
-        )
+        // The workspace's WebView: taken from where it was last shown (a new one only after its renderer went)
+        key(host.view) {
+            AndroidView(
+                factory = { host.view.also { (it.parent as? ViewGroup)?.removeView(it) } },
+                onRelease = { (it.parent as? ViewGroup)?.removeView(it) },
+                modifier = Modifier.fillMaxSize().background(Color.White),
+            )
+        }
         PageTools(leading = { ToolText(host.title) }) {
             if (host.server != null) listOf("/", "/docs").forEach { path -> ToolChip(path) { host.open(path) } }
             ToolButton(Icons.Outlined.Refresh, R.string.action_reload, host::reload)

@@ -1,0 +1,13 @@
+{
+  "order": 6,
+  "icon": "page",
+  "title": "Web page",
+  "about": "HTML, CSS and JavaScript: a page of your own",
+  "name": "My page",
+  "intro": "index.html is the page, style.css its looks, app.js what it does. Run it and the 🌐 window shows the page; it keeps up as you type. The { } window is its console.",
+  "files": {
+    "index.html": "index.html",
+    "style.css": "style.css",
+    "app.js": "app.js"
+  }
+}

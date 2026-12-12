@@ -265,6 +265,19 @@ class PythonRunner(context: Context) {
         pendingFrame?.let { (s, _) -> pendingFrame = null; ackFrame(s, -1) }
     }
 
+    /**
+     * Output of a program that is not Python's (a JavaScript program, run by the app in a
+     * browser), in this console: its run is the learner's program too. Not read for a server's
+     * address. [note] marks its start and end as a Python run's are.
+     */
+    fun write(stream: Stream, text: String) = onMain {
+        consoleBuffer.append(stream, text)
+        _console.value = consoleBuffer.snapshot()
+    }
+
+    /** See [write]: a note of a run that is not Python's (started, finished, stopped). */
+    fun announce(note: Note) = onMain { note(note) }
+
     fun clearConsole() = onMain {
         consoleBuffer.clear()
         _console.value = emptyList()

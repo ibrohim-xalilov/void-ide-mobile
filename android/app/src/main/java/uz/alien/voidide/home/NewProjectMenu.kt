@@ -30,6 +30,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Brush
 import androidx.compose.material.icons.outlined.Code
+import androidx.compose.material.icons.outlined.Html
+import androidx.compose.material.icons.outlined.Javascript
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.Terminal
@@ -179,5 +181,7 @@ fun templateIcon(icon: String): ImageVector = when (icon) {
     "canvas" -> Icons.Outlined.Brush
     "bot" -> Icons.Outlined.SmartToy
     "web" -> Icons.Outlined.Public
+    "javascript" -> Icons.Outlined.Javascript
+    "page" -> Icons.Outlined.Html
     else -> Icons.Outlined.Code
 }

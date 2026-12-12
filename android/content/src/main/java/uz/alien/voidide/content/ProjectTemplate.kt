@@ -9,7 +9,7 @@ import org.json.JSONObject
  * ```
  * {
  *   "order": 3,                      // place in the list
- *   "icon": "bot",                   // the app's icon for it: console, canvas, bot, web
+ *   "icon": "bot",                   // the app's icon for it: console, canvas, bot, web, javascript, page
  *   "title": "Telegram bot",
  *   "about": "A bot that answers in Telegram (aiogram)",   // one line, in the list
  *   "name": "Telegram bot",          // the new project's name, unless the learner types one

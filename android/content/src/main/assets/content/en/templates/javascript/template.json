@@ -1,0 +1,11 @@
+{
+  "order": 5,
+  "icon": "javascript",
+  "title": "JavaScript",
+  "about": "console.log() and prompt(): JavaScript on its own, as with node",
+  "name": "JavaScript app",
+  "intro": "Your program prints with console.log() and asks with prompt(). It runs on its own, as node main.js would; you answer in the console, right where it asks.",
+  "files": {
+    "main.js": "main.js"
+  }
+}
