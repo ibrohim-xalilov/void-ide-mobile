@@ -61,6 +61,8 @@ import uz.alien.voidide.editor.assist.EditSession
 import uz.alien.voidide.editor.assist.EditorAssist
 import uz.alien.voidide.editor.assist.Suggestion
 import uz.alien.voidide.editor.assist.TextDiff
+import uz.alien.voidide.editor.assist.WebCompletions
+import uz.alien.voidide.editor.assist.WebContext
 import uz.alien.voidide.editor.core.Language
 import uz.alien.voidide.editor.core.SmartScroll
 import uz.alien.voidide.editor.theme.EditorTheme
@@ -156,6 +158,10 @@ private val CompletionRanker.Group.title: Int
         CompletionRanker.Group.Name -> R.string.completion_group_name
         CompletionRanker.Group.Module -> R.string.completion_group_module
         CompletionRanker.Group.AutoImport -> R.string.completion_group_auto_import
+        CompletionRanker.Group.Tag -> R.string.completion_group_tag
+        CompletionRanker.Group.Attribute -> R.string.completion_group_attribute
+        CompletionRanker.Group.Property -> R.string.completion_group_property
+        CompletionRanker.Group.Value -> R.string.completion_group_value
     }
 
 /**
@@ -234,6 +240,7 @@ private class CodeBridge(
      * the call. [force]: a list even without a word (right after "import ", a template).
      */
     private fun askTy(suggest: Boolean, force: Boolean = false) {
+        if (view.language in WebContext.WEB && view.selectionStart == view.selectionEnd) return suggestWeb(suggest)
         if (!view.python || view.selectionStart != view.selectionEnd) {
             view.hideSuggestions()
             view.hideSignature()
@@ -265,14 +272,27 @@ private class CodeBridge(
         }
     }
 
+    /**
+     * HTML, CSS and JavaScript: our own word lists ([WebCompletions]), at once (no server to
+     * wait for). While typing only; a moved cursor closes the list.
+     */
+    private fun suggestWeb(suggest: Boolean) {
+        view.hideSignature()
+        val list = if (suggest) WebCompletions.complete(view.language, view.text, view.selectionEnd) else emptyList()
+        if (list.isEmpty()) view.hideSuggestions()
+        else view.showSuggestions(list.take(MAX_ROWS).map(::row)) { i -> pick(list[i]) }
+    }
+
     /** A suggestion was tapped. */
     private fun pick(s: Suggestion) {
         view.hideSuggestions()
-        ty.recordPick(s)
-        ty.clearSuggestions()
+        if (view.python) {
+            ty.recordPick(s)
+            ty.clearSuggestions()
+        }
         val state = session.pick(s)
         push(state)
-        ty.updateText(state.text)
+        if (view.python) ty.updateText(state.text)
         onTextChange(state.text)
         // "import ▮", "for ▮ in …": the next suggestions are useful right away
         askTy(suggest = true, force = s.insert.endsWith(" ") || s.cursorInInsert != null)
@@ -310,6 +330,10 @@ private class CodeBridge(
             CompletionRanker.Badge.Module to 0xFF26C6DA.toInt(),
             CompletionRanker.Badge.Keyword to 0xFFAB47BC.toInt(),
             CompletionRanker.Badge.Param to 0xFFEC407A.toInt(),
+            CompletionRanker.Badge.Tag to 0xFFFFA726.toInt(),
+            CompletionRanker.Badge.Attribute to 0xFFAB47BC.toInt(),
+            CompletionRanker.Badge.Property to 0xFF42A5F5.toInt(),
+            CompletionRanker.Badge.Value to 0xFF66BB6A.toInt(),
         )
 
         /** ty's errors (line, UTF-16 character) as positions in the view's text. */

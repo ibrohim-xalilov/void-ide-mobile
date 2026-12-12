@@ -19,6 +19,11 @@ data class Suggestion(
     val cursorInInsert: Int? = null,
     /** All stops of a template, as offsets in [insert] (see Snippets). */
     val stops: List<Int> = emptyList(),
+    /**
+     * How many characters before the cursor it replaces; null: the identifier being typed. A
+     * CSS property's word has dashes (`background-co`), which an identifier has not.
+     */
+    val replace: Int? = null,
 )
 
 /** LSP position-based edit (UTF-16 line/character, as Kotlin strings index). */
@@ -30,7 +35,7 @@ data class LspEdit(val startLine: Int, val startChar: Int, val endLine: Int, val
  */
 fun Suggestion.applyTo(text: String, cursor: Int): Pair<String, Int> {
     class Edit(val start: Int, val end: Int, val text: String)
-    val start = cursor - CompletionContext.identifierBefore(text, cursor).length
+    val start = cursor - (replace ?: CompletionContext.identifierBefore(text, cursor).length)
     val main = Edit(start, cursor, insert)
     val extra = extraEdits.map { Edit(lspOffset(text, it.startLine, it.startChar), lspOffset(text, it.endLine, it.endChar), it.text) }
     var result = text

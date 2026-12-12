@@ -1,5 +1,7 @@
 package uz.alien.voidide.editor.assist
 
+import uz.alien.voidide.editor.core.Language
+
 /**
  * The editing help for one open document, between the code view and the app: it sees each
  * change the user makes and answers with the text the editor should show instead.
@@ -12,6 +14,12 @@ package uz.alien.voidide.editor.assist
  * Plain Kotlin and no threads: the caller feeds it every change, in order, on one thread.
  */
 class EditSession(text: String = "", cursor: Int = 0) {
+
+    /**
+     * The document's language: HTML, CSS and JavaScript get [WebAssist]; the rest (Python, and
+     * plain text as before) [EditorAssist].
+     */
+    var language: Language = Language.Python
 
     /** Text and selection; [start] == [end] is a cursor. */
     data class State(val text: String, val start: Int, val end: Int = start) {
@@ -69,8 +77,10 @@ class EditSession(text: String = "", cursor: Int = 0) {
                 snippet = jump.second
                 State(jump.first.text, jump.first.cursor)
             }
-            collapsed -> EditorAssist.onInput(old.text, oldCursor, input.text, input.start)
-                ?.let { State(it.text, it.cursor) } ?: input
+            collapsed -> (
+                if (language in WebContext.WEB) WebAssist.onInput(language, old.text, oldCursor, input.text, input.start)
+                else EditorAssist.onInput(old.text, oldCursor, input.text, input.start)
+                )?.let { State(it.text, it.cursor) } ?: input
             else -> input
         }
         if (jump == null) {

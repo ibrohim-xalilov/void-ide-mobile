@@ -99,6 +99,10 @@
     <string name="completion_group_name">Names</string>
     <string name="completion_group_module">Modules</string>
     <string name="completion_group_auto_import">Adds an import</string>
+    <string name="completion_group_tag">Tags</string>
+    <string name="completion_group_attribute">Attributes</string>
+    <string name="completion_group_property">Properties</string>
+    <string name="completion_group_value">Values</string>
 
     <!-- Formatting the code (ruff) -->
     <string name="action_format">Format code</string>

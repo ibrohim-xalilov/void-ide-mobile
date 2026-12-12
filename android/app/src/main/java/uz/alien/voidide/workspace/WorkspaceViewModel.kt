@@ -143,7 +143,7 @@ class WorkspaceViewModel(
     /** [path]'s session, read from disk the first time. */
     fun session(path: String): EditSession = sessions.getOrPut(path) {
         val text = project?.let { runCatching { store.read(it, path) }.getOrNull() }.orEmpty()
-        EditSession(text)
+        EditSession(text).also { it.language = Language.of(path) }
     }
 
     fun isPython(path: String) = path.endsWith(".py")

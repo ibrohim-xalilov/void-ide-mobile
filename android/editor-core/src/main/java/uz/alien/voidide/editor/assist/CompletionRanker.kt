@@ -30,10 +30,14 @@ object CompletionRanker {
      * Where a name comes from; also the order of groups in the full list. The app names
      * each group in the user's language (this module has no text of its own).
      */
-    enum class Group { Param, Local, Keyword, Name, Module, AutoImport }
+    enum class Group { Param, Local, Keyword, Name, Module, AutoImport, Tag, Attribute, Property, Value }
 
     /** Small badge on a chip: what kind of thing the name is. */
-    enum class Badge(val letter: String) { Variable("v"), Function("f"), Class("C"), Module("m"), Keyword("K"), Param("p") }
+    enum class Badge(val letter: String) {
+        Variable("v"), Function("f"), Class("C"), Module("m"), Keyword("K"), Param("p"),
+        /** HTML and CSS: a tag, an attribute, a CSS property, a value. */
+        Tag("<"), Attribute("a"), Property("s"), Value("·"),
+    }
 
     /** Builtins a beginner uses all the time: above other names with the same prefix. */
     val EVERYDAY = setOf(
@@ -159,6 +163,8 @@ object CompletionRanker {
         Group.Name -> if (c.name in EVERYDAY || (usage[c.name] ?: 0) >= LEARNED_PICKS) (if (ctx.lineStart) 3 else 2) else 5
         Group.Module -> if (ctx.importPosition) 1 else 6
         Group.AutoImport -> 7
+        // HTML and CSS (WebCompletions): never in ty's list
+        Group.Tag, Group.Attribute, Group.Property, Group.Value -> 8
     }
 
     private fun keywordFits(keyword: String, ctx: CompletionContext): Boolean = when {
