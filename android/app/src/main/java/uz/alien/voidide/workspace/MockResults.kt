@@ -89,7 +89,7 @@ fun MockPanel(kind: ResultKind, modifier: Modifier = Modifier) {
                 }
                 PageTools(leading = { ToolText("@demo_bot · polling") }) { ToolButton(Icons.Rounded.Stop, R.string.action_stop, {}) }
             }
-            ResultKind.Console -> Unit
+            ResultKind.Console, ResultKind.BrowserConsole -> Unit
         }
     }
 }

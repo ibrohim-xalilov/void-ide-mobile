@@ -77,6 +77,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
 import uz.alien.voidide.R
+import uz.alien.voidide.editor.core.Language
 import uz.alien.voidide.editor.theme.EditorTheme
 import uz.alien.voidide.editor.view.CodeView
 import uz.alien.voidide.pytools.ToolUnavailable
@@ -163,11 +164,31 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     val breakpoints by vm.breakpoints.collectAsStateWithLifecycle()
     val canvas = status.canvas
     val serverUrl = status.serverUrl
+    // The project's own web page (▶ without a main.py): in the same Web window as a server
+    val webPage by vm.page.collectAsStateWithLifecycle()
+    val pageRevision by vm.pageRevision.collectAsStateWithLifecycle()
+    val web = serverUrl != null || webPage != null
+    // The page lives as long as the workspace: it keeps up with its files (and tells its errors)
+    // while the code is shown, and the console's line runs in it
+    val pageHost = remember { PageHost(context, vm::pageFile) }
+    DisposableEffect(pageHost) { onDispose { pageHost.destroy() } }
+    LaunchedEffect(serverUrl, webPage, pageRevision) {
+        val entry = webPage
+        when {
+            serverUrl != null -> pageHost.showServer(serverUrl)
+            entry != null -> pageHost.show(entry, pageRevision)
+            else -> pageHost.clear()
+        }
+    }
+    PageDialogs(pageHost)
     var preview by rememberSaveable { mutableStateOf(false) }
     val results = buildList {
         add(ResultKind.Console)
         if (canvas != null) add(ResultKind.Canvas)
-        if (serverUrl != null) add(ResultKind.Web)
+        if (web) {
+            add(ResultKind.Web)
+            add(ResultKind.BrowserConsole)
+        }
         if (preview) PREVIEW_RESULTS.forEach { if (it !in this) add(it) }
     }
 
@@ -184,6 +205,10 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     val inputFocus = remember { FocusRequester() }
     val codeKeys = codeView?.let { remember(it) { CodeKeys(it) } }
     val inputKeys = remember { FieldKeys(input, inputFocus) }
+    // The browser console's own line (JavaScript, run in the page)
+    val pageInput = remember { TextFieldState() }
+    val pageInputFocus = remember { FocusRequester() }
+    val pageInputKeys = remember { FieldKeys(pageInput, pageInputFocus) }
     // Debug asks for input() on the code itself (see ConsolePeek): its field, the same text
     val peekFocus = remember { FocusRequester() }
     val peekKeys = remember { FieldKeys(input, peekFocus) }
@@ -194,6 +219,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
         askingOnCode -> peekKeys
         onCode -> codeKeys
         shown == ResultKind.Console -> inputKeys
+        shown == ResultKind.BrowserConsole -> pageInputKeys
         else -> null
     }
 
@@ -253,8 +279,9 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
         }
     }
     fun send() {
-        vm.sendInput(input.text.toString())
+        val line = input.text.toString()
         input.clearText()
+        vm.sendInput(line)
         // Debug: the keyboard was up only for this answer; the program goes on to its next stop
         if (debugging) keyboard?.hide()
     }
@@ -351,7 +378,11 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                 }
             } else {
                 RunButton(onRun = { debug ->
-                    vm.run(debug)
+                    // A web page has no run to follow: it shows, and that is all
+                    if (vm.run(debug)) {
+                        showResult(ResultKind.Web)
+                        return@RunButton
+                    }
                     markStep()
                     // Debug is followed on the code (its input() too); a run, in the console
                     if (debug) showCode() else showResult(ResultKind.Console)
@@ -455,7 +486,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                             onOutputTap = { showResult(ResultKind.Console) },
                                             session = vm.session(path),
                                             ty = vm.ty,
-                                            python = vm.isPython(path),
+                                            language = Language.of(path),
                                             revision = revision,
                                             theme = theme,
                                             textSizeSp = textSize,
@@ -482,7 +513,7 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                 real = when (shown) {
                                     ResultKind.Console -> true
                                     ResultKind.Canvas -> canvas != null
-                                    ResultKind.Web -> serverUrl != null
+                                    ResultKind.Web, ResultKind.BrowserConsole -> web
                                     else -> false
                                 },
                                 console = {
@@ -494,12 +525,28 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
                                         waiting = waiting,
                                         onSend = ::send,
                                         onClear = vm::clearConsole,
-                                        onGoToLine = { line -> vm.goToLine(line); showCode() },
+                                        onGoToLine = { file, line -> vm.goToLine(line, vm.projectFile(file)); showCode() },
                                         modifier = Modifier.fillMaxSize(),
                                     )
                                 },
                                 canvas = { if (canvas != null) CanvasPanel(vm.runner, canvas, vm::closeCanvas, Modifier.fillMaxSize()) },
-                                web = { if (serverUrl != null) WebPanel(serverUrl, Modifier.fillMaxSize()) },
+                                web = { PagePanel(pageHost, Modifier.fillMaxSize()) },
+                                browserConsole = {
+                                    ConsolePanel(
+                                        lines = pageHost.lines,
+                                        theme = theme,
+                                        input = pageInput,
+                                        inputFocus = pageInputFocus,
+                                        waiting = false,
+                                        onSend = {
+                                            pageHost.evaluate(pageInput.text.toString())
+                                            pageInput.clearText()
+                                        },
+                                        onClear = pageHost::clearConsole,
+                                        onGoToLine = { file, line -> vm.goToLine(line, file); showCode() },
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                },
                             )
                         }
                     }
@@ -559,12 +606,14 @@ private fun ResultPage(
     console: @Composable () -> Unit,
     canvas: @Composable () -> Unit,
     web: @Composable () -> Unit,
+    browserConsole: @Composable () -> Unit,
 ) {
     when {
         kind == ResultKind.Console -> console()
         !real -> MockPanel(kind, Modifier.fillMaxSize())
         kind == ResultKind.Canvas -> canvas()
         kind == ResultKind.Web -> web()
+        kind == ResultKind.BrowserConsole -> browserConsole()
     }
 }
 

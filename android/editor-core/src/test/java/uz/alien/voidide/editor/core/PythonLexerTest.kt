@@ -3,7 +3,6 @@ package uz.alien.voidide.editor.core
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import uz.alien.voidide.editor.core.PythonLexer.Kind
 import uz.alien.voidide.editor.core.PythonLexer.State
 
 class PythonLexerTest {
@@ -63,7 +62,7 @@ class PythonLexerTest {
         val first = PythonLexer.lex("s = \"\"\"first")
         assertEquals(State.InString("\"\"\"", raw = false, format = false), first.end)
         val middle = PythonLexer.lex("def here, not code", first.end)
-        assertEquals(listOf(PythonLexer.Token(0, 18, Kind.Str)), middle.tokens)
+        assertEquals(listOf(Token(0, 18, TokenKind.Str)), middle.tokens)
         assertEquals(first.end, middle.end)
         val last = PythonLexer.lex("ended\"\"\" + x", middle.end)
         assertEquals(State.Normal, last.end)
@@ -89,7 +88,7 @@ class PythonLexerTest {
 
     @Test
     fun cacheRelexesOnlyWhatChanged() {
-        val cache = HighlightCache()
+        val cache = HighlightCache(PythonLexer)
         val lines = (1..100).map { "x$it = $it" }.toMutableList()
         assertEquals(100, cache.update(lines))
         lines[50] = "x51 = 'o''zgardi'"
@@ -97,11 +96,11 @@ class PythonLexerTest {
         // Opening a triple quote turns the rest into a string: everything below is lexed again.
         lines[10] = "s = \"\"\""
         assertEquals(90, cache.update(lines))
-        assertEquals(Kind.Str, cache.tokens(99).single().kind)
+        assertEquals(TokenKind.Str, cache.tokens(99).single().kind)
         // Closing it again.
         lines[20] = "\"\"\""
         cache.update(lines)
-        assertEquals(Kind.Name, cache.tokens(99).first().kind)
+        assertEquals(TokenKind.Name, cache.tokens(99).first().kind)
         // Inserting a line in the middle reuses the lines below.
         lines.add(60, "fresh = 1")
         assertEquals(1, cache.update(lines))

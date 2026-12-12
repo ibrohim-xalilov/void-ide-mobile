@@ -1,10 +1,5 @@
 package uz.alien.voidide.workspace
 
-import android.annotation.SuppressLint
-import android.webkit.WebResourceRequest
-import android.webkit.WebResourceResponse
-import android.webkit.WebView
-import android.webkit.WebViewClient
 import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +25,6 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.CleaningServices
 import androidx.compose.material.icons.outlined.Close
-import androidx.compose.material.icons.outlined.Refresh
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -39,7 +33,6 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -66,10 +59,9 @@ import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import uz.alien.voidide.R
-import uz.alien.voidide.editor.core.PythonLexer
+import uz.alien.voidide.editor.core.TokenKind
 import uz.alien.voidide.editor.theme.EditorTheme
 import uz.alien.voidide.runner.CanvasView
-import uz.alien.voidide.runner.OfflineAssets
 import uz.alien.voidide.runner.PythonRunner
 import uz.alien.voidide.runner.PythonRunner.Note
 import uz.alien.voidide.runner.PythonRunner.Stream
@@ -140,7 +132,8 @@ private val TOOLS_HEIGHT = 36.dp
  * The console, like a terminal, in the editor's colours (its day or night variant): output in
  * the text colour, errors and warnings as the editor marks them, what the user typed like a
  * function name, the runner's own notes like comments. A traceback's `File "main.py", line 8`
- * is a link: [onGoToLine] takes the learner to that line of the code.
+ * and a web page's `app.js:15: Uncaught ...` are links: [onGoToLine] takes the learner to that
+ * line (from 1) of that file (as the runner or the page names it).
  *
  * The cursor sits at the end of the output, as in a terminal: right after input()'s prompt when
  * the program asks ([waiting]), else on a line of its own (typed ahead, a line waits for the
@@ -157,7 +150,7 @@ fun ConsolePanel(
     waiting: Boolean,
     onSend: () -> Unit,
     onClear: () -> Unit,
-    onGoToLine: (Int) -> Unit,
+    onGoToLine: (file: String, line: Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val styles = remember(theme) { ConsoleStyles(theme) }
@@ -230,9 +223,9 @@ private fun noteTexts() = NoteTexts(
 
 private class ConsoleStyles(theme: EditorTheme) {
     val cursor = Color(theme.cursor)
-    val dim = Color(theme.colorOf(PythonLexer.Kind.Comment))
+    val dim = Color(theme.colorOf(TokenKind.Comment))
     /** What the user types: as it shows once sent ([Stream.In]). */
-    val typed = Color(theme.colorOf(PythonLexer.Kind.FunctionDef))
+    val typed = Color(theme.colorOf(TokenKind.FunctionDef))
     private val err = SpanStyle(color = Color(theme.error))
     private val streams = mapOf(
         Stream.Out to SpanStyle(color = Color(theme.text)),
@@ -247,7 +240,7 @@ private class ConsoleStyles(theme: EditorTheme) {
         PythonRunner.ErrKind.Error to err,
     )
 
-    fun annotate(line: PythonRunner.Line, notes: NoteTexts, onGoToLine: (Int) -> Unit): AnnotatedString = buildAnnotatedString {
+    fun annotate(line: PythonRunner.Line, notes: NoteTexts, onGoToLine: (String, Int) -> Unit): AnnotatedString = buildAnnotatedString {
         line.note?.let { n ->
             pushStyle(note)
             append(notes.of(n))
@@ -263,13 +256,19 @@ private class ConsoleStyles(theme: EditorTheme) {
         }
     }
 
-    /** [text], with every `File "main.py", line N` as a link to that line. */
-    private fun AnnotatedString.Builder.appendWithLineLinks(text: String, onGoToLine: (Int) -> Unit) {
+    /** [text], with every `File "main.py", line N` and a leading `app.js:N:` as a link to that line. */
+    private fun AnnotatedString.Builder.appendWithLineLinks(text: String, onGoToLine: (String, Int) -> Unit) {
         var at = 0
-        for (match in TRACEBACK_LINE.findAll(text)) {
+        PAGE_ERROR.find(text)?.let { match ->
+            val file = match.groupValues[1]
+            val line = match.groupValues[2].toInt()
+            withLink(LinkAnnotation.Clickable("$file-$line", link) { onGoToLine(file, line) }) { append(file + ":" + line) }
+            at = match.range.last   // the colon after the number stays plain
+        }
+        for (match in TRACEBACK_LINE.findAll(text, at)) {
             append(text.substring(at, match.range.first))
             val line = match.groupValues[1].toInt()
-            withLink(LinkAnnotation.Clickable("line-$line", link) { onGoToLine(line) }) { append(match.value) }
+            withLink(LinkAnnotation.Clickable("line-$line", link) { onGoToLine(PythonRunner.FILENAME, line) }) { append(match.value) }
             at = match.range.last + 1
         }
         append(text.substring(at))
@@ -279,6 +278,8 @@ private class ConsoleStyles(theme: EditorTheme) {
 
     private companion object {
         val TRACEBACK_LINE = Regex("""File "${PythonRunner.FILENAME}", line (\d+)""")
+        /** A web page's error, as [PageHost] words it: `app.js:15: Uncaught ...`. */
+        val PAGE_ERROR = Regex("""^([\w./-]+\.(?:js|mjs|html|htm)):(\d+):""")
     }
 }
 
@@ -302,51 +303,3 @@ fun CanvasPanel(runner: PythonRunner, size: PythonRunner.CanvasSize, onClose: ()
     }
 }
 
-/**
- * The learner's own server in an in-app browser. Only the phone's loopback address is
- * allowed: no file access, no bridge from page JavaScript to the app, links elsewhere are
- * blocked. FastAPI's /docs gets Swagger UI from the APK, so it works offline.
- */
-@SuppressLint("SetJavaScriptEnabled")
-@Composable
-fun WebPanel(baseUrl: String, modifier: Modifier = Modifier) {
-    var path by remember(baseUrl) { mutableStateOf("/") }
-    var reloads by remember { mutableIntStateOf(0) }
-    val target = baseUrl.trimEnd('/') + path
-    Box(modifier) {
-        AndroidView(
-            factory = { context ->
-                WebView(context).apply {
-                    settings.javaScriptEnabled = true   // Swagger UI (/docs) needs it
-                    settings.allowFileAccess = false
-                    settings.allowContentAccess = false
-                    webViewClient = object : WebViewClient() {
-                        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                            val host = request.url.host
-                            return !(request.url.scheme == "http" && (host == "127.0.0.1" || host == "localhost"))
-                        }
-
-                        override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                            val asset = OfflineAssets.forUrl(request.url.toString()) ?: return null
-                            return WebResourceResponse(asset.mimeType, "utf-8", context.assets.open(asset.path))
-                        }
-                    }
-                }
-            },
-            update = { web ->
-                // reloads is read so that Reload and the path chips load the page again
-                if (web.tag != "$target#$reloads") {
-                    web.tag = "$target#$reloads"
-                    web.loadUrl(target)
-                }
-            },
-            onRelease = { it.destroy() },
-            modifier = Modifier.fillMaxSize().background(Color.White),
-        )
-        // The address the program serves on: the learner sees where the page comes from
-        PageTools(leading = { ToolText(baseUrl) }) {
-            listOf("/", "/docs").forEach { p -> ToolChip(p) { path = p; reloads++ } }
-            ToolButton(Icons.Outlined.Refresh, R.string.action_reload, { reloads++ })
-        }
-    }
-}

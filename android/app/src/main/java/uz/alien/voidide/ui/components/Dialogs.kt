@@ -1,5 +1,8 @@
 package uz.alien.voidide.ui.components
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.AlertDialog
@@ -19,6 +22,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.unit.dp
 import uz.alien.voidide.R
 
 /**
@@ -71,5 +75,47 @@ fun ConfirmDialog(title: String, message: String, confirm: String, onConfirm: ()
         text = { Text(message) },
         confirmButton = { TextButton(onClick = onConfirm) { Text(confirm) } },
         dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel)) } },
+    )
+}
+
+/**
+ * A learner's program speaks: JavaScript's alert(), confirm() and prompt(), in the app's own
+ * dialog (the system's says "The page at https://... says", in English). [title] is where it
+ * comes from (the page's file). [input] is prompt()'s text to start from, or null when nothing
+ * is asked; [cancellable] false for alert(), which has only OK. [onOk] gets what was typed.
+ */
+@Composable
+fun PageDialog(
+    title: String,
+    message: String,
+    input: String?,
+    cancellable: Boolean,
+    onOk: (String) -> Unit,
+    onCancel: () -> Unit,
+) {
+    var value by remember { mutableStateOf(TextFieldValue(input.orEmpty(), TextRange(0, input.orEmpty().length))) }
+    val focus = remember { FocusRequester() }
+    if (input != null) LaunchedEffect(Unit) { focus.requestFocus() }
+    val ok = { onOk(value.text) }
+    AlertDialog(
+        onDismissRequest = onCancel,
+        title = { Text(title) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (message.isNotEmpty()) Text(message)
+                if (input != null) OutlinedTextField(
+                    value = value,
+                    onValueChange = { value = it },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { ok() }),
+                    modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                )
+            }
+        },
+        confirmButton = { TextButton(onClick = ok) { Text(stringResource(R.string.action_ok)) } },
+        dismissButton = if (cancellable) {
+            { TextButton(onClick = onCancel) { Text(stringResource(R.string.action_cancel)) } }
+        } else null,
     )
 }

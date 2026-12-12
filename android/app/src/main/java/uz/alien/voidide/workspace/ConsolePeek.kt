@@ -25,7 +25,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import uz.alien.voidide.editor.core.PythonLexer
+import uz.alien.voidide.editor.core.TokenKind
 import uz.alien.voidide.editor.theme.EditorTheme
 import uz.alien.voidide.runner.PythonRunner
 import uz.alien.voidide.ui.theme.Spacing
@@ -67,7 +67,7 @@ fun ConsolePeek(
             BasicTextField(
                 state = input,
                 lineLimits = TextFieldLineLimits.SingleLine,
-                textStyle = VoidMono.copy(color = Color(theme.colorOf(PythonLexer.Kind.FunctionDef)), fontWeight = FontWeight.Bold),
+                textStyle = VoidMono.copy(color = Color(theme.colorOf(TokenKind.FunctionDef)), fontWeight = FontWeight.Bold),
                 cursorBrush = SolidColor(Color(theme.cursor)),
                 keyboardOptions = KeyboardOptions(autoCorrectEnabled = false, imeAction = ImeAction.Send),
                 onKeyboardAction = { onSend() },
@@ -76,6 +76,6 @@ fun ConsolePeek(
                     .then(if (inputFocus != null) Modifier.focusRequester(inputFocus) else Modifier),
             )
         }
-        if (suffix.isNotEmpty()) Text(suffix, style = VoidMono, color = Color(theme.colorOf(PythonLexer.Kind.Comment)))
+        if (suffix.isNotEmpty()) Text(suffix, style = VoidMono, color = Color(theme.colorOf(TokenKind.Comment)))
     }
 }

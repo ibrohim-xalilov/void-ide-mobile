@@ -61,6 +61,7 @@ import uz.alien.voidide.editor.assist.EditSession
 import uz.alien.voidide.editor.assist.EditorAssist
 import uz.alien.voidide.editor.assist.Suggestion
 import uz.alien.voidide.editor.assist.TextDiff
+import uz.alien.voidide.editor.core.Language
 import uz.alien.voidide.editor.core.SmartScroll
 import uz.alien.voidide.editor.theme.EditorTheme
 import uz.alien.voidide.editor.view.CodeView
@@ -85,8 +86,8 @@ import kotlin.math.sin
 fun CodeEditor(
     session: EditSession,
     ty: TyClient,
-    /** A Python file: its colours and ty's help (an .env, a .txt: plain text, no help). */
-    python: Boolean,
+    /** The file's language: its colours; ty's help and breakpoints are for Python only. */
+    language: Language,
     revision: Int,
     theme: EditorTheme,
     textSizeSp: Float,
@@ -113,15 +114,15 @@ fun CodeEditor(
         AndroidView(
             factory = { context ->
                 CodeBridge(context, session, ty, groups, onTextSizeChange, onTextChange).also { bridge = it; onView(it.view) }.view
-                    .also { it.python = python }
+                    .also { it.language = language }
             },
             update = { view ->
                 if (view.theme != theme) view.theme = theme
                 view.textSizeSp = textSizeSp
-                view.python = python
+                view.language = language
                 bridge?.takeSession(revision)
                 view.breakpoints = breakpoints
-                view.onBreakpointsChanged = onBreakpointsChange?.takeIf { python }
+                view.onBreakpointsChanged = onBreakpointsChange?.takeIf { language == Language.Python }
                 view.executionLine = executionLine
                 view.setDebugValues(debugValues, debugLines)
                 view.setDebugOutput(debugOutput?.line, debugOutput?.text.orEmpty(), debugOutput?.more.orEmpty(), debugOutput?.error == true)
@@ -133,8 +134,8 @@ fun CodeEditor(
     }
     // ty's errors as marks in the code, as they come
     val current = bridge
-    LaunchedEffect(ty, current, python) {
-        if (current == null || !python) return@LaunchedEffect
+    LaunchedEffect(ty, current, language) {
+        if (current == null || language != Language.Python) return@LaunchedEffect
         ty.state.map { it.diagnostics }.distinctUntilChanged().collect { current.showDiagnostics(it) }
     }
 }

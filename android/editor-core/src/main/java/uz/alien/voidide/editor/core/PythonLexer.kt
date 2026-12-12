@@ -8,14 +8,7 @@ package uz.alien.voidide.editor.core
  * Pure Kotlin: unit-tested on the JVM. It colours; it does not check syntax
  * (ty does that).
  */
-object PythonLexer {
-
-    enum class Kind {
-        Keyword, Constant, Builtin, SelfName, Name, FunctionDef, ClassDef, Call, Decorator,
-        Number, Str, StrEscape, Comment, Operator, Punctuation,
-    }
-
-    data class Token(val start: Int, val end: Int, val kind: Kind)
+object PythonLexer : LineLexer<PythonLexer.State> {
 
     /** Where a line ends: inside a string that continues on the next line, or not. */
     sealed interface State {
@@ -24,7 +17,7 @@ object PythonLexer {
         data class InString(val quote: String, val raw: Boolean, val format: Boolean) : State
     }
 
-    data class Line(val tokens: List<Token>, val end: State)
+    override val initial: State get() = State.Normal
 
     private val KEYWORDS = setOf(
         "and", "as", "assert", "async", "await", "break", "class", "continue", "def", "del", "elif",
@@ -51,14 +44,17 @@ object PythonLexer {
     private const val PUNCTUATION_CHARS = "()[]{},;."
     private val STRING_PREFIX = Regex("""(?i)(?:rb|br|fr|rf|tr|rt|[rbuft])?(?:'''|\"\"\"|'|")""")
 
+    /** Tokens of [line] (no line break in it) starting at the top level. */
+    fun lex(line: String): LexedLine<State> = lex(line, State.Normal)
+
     /** Tokens of [line] (no line break in it) starting in [start]. */
-    fun lex(line: String, start: State = State.Normal): Line {
+    override fun lex(line: String, start: State): LexedLine<State> {
         val out = ArrayList<Token>()
         var i = 0
         var state = start
         if (state is State.InString) {
             val end = scanString(line, 0, state, out, quoteStart = 0)
-            if (end < 0) return Line(out, state)
+            if (end < 0) return LexedLine(out, state)
             i = end
             state = State.Normal
         }
@@ -70,7 +66,7 @@ object PythonLexer {
             when {
                 c == ' ' || c == '\t' -> { i++; continue }
                 c == '#' -> {
-                    out += Token(i, line.length, Kind.Comment)
+                    out += Token(i, line.length, TokenKind.Comment)
                     i = line.length
                 }
                 c == '\\' && i == line.length - 1 -> i++   // explicit line join
@@ -80,14 +76,14 @@ object PythonLexer {
                     val quote = m.value.substring(prefix.length)
                     val str = State.InString(quote, raw = 'r' in prefix, format = 'f' in prefix || 't' in prefix)
                     val end = scanString(line, i + m.value.length, str, out, quoteStart = i)
-                    if (end < 0) return Line(out, if (quote.length == 3 || line.endsWith("\\")) str else State.Normal)
+                    if (end < 0) return LexedLine(out, if (quote.length == 3 || line.endsWith("\\")) str else State.Normal)
                     i = end
                     previousWord = null
                     statementStart = false
                 }
                 c.isDigit() || (c == '.' && i + 1 < line.length && line[i + 1].isDigit()) -> {
                     val end = scanNumber(line, i)
-                    out += Token(i, end, Kind.Number)
+                    out += Token(i, end, TokenKind.Number)
                     i = end
                     previousWord = null
                     statementStart = false
@@ -95,7 +91,7 @@ object PythonLexer {
                 c == '@' && statementStart -> {
                     var end = i + 1
                     while (end < line.length && (line[end].isJavaIdentifierPart() || line[end] == '.')) end++
-                    out += Token(i, end, Kind.Decorator)
+                    out += Token(i, end, TokenKind.Decorator)
                     i = end
                     statementStart = false
                 }
@@ -105,16 +101,16 @@ object PythonLexer {
                     val word = line.substring(i, end)
                     val afterDot = previousNonSpace(line, i) == '.'
                     val kind = when {
-                        afterDot -> if (nextNonSpace(line, end) == '(') Kind.Call else Kind.Name
-                        previousWord == "def" -> Kind.FunctionDef
-                        previousWord == "class" -> Kind.ClassDef
-                        word in KEYWORDS -> Kind.Keyword
-                        statementStart && isSoftKeyword(word, line, end) -> Kind.Keyword
-                        word in CONSTANTS -> Kind.Constant
-                        word in SELF -> Kind.SelfName
-                        word in BUILTINS -> Kind.Builtin
-                        nextNonSpace(line, end) == '(' -> Kind.Call
-                        else -> Kind.Name
+                        afterDot -> if (nextNonSpace(line, end) == '(') TokenKind.Call else TokenKind.Name
+                        previousWord == "def" -> TokenKind.FunctionDef
+                        previousWord == "class" -> TokenKind.ClassDef
+                        word in KEYWORDS -> TokenKind.Keyword
+                        statementStart && isSoftKeyword(word, line, end) -> TokenKind.Keyword
+                        word in CONSTANTS -> TokenKind.Constant
+                        word in SELF -> TokenKind.SelfName
+                        word in BUILTINS -> TokenKind.Builtin
+                        nextNonSpace(line, end) == '(' -> TokenKind.Call
+                        else -> TokenKind.Name
                     }
                     out += Token(i, end, kind)
                     previousWord = word
@@ -124,14 +120,14 @@ object PythonLexer {
                 c in OPERATOR_CHARS -> {
                     var end = i + 1
                     while (end < line.length && line[end] in OPERATOR_CHARS && line[end] != ':') end++
-                    out += Token(i, end, Kind.Operator)
+                    out += Token(i, end, TokenKind.Operator)
                     // After "x: int =", "lambda:" or "else:" a new statement may follow on the same line.
                     statementStart = c == ':' && end == i + 1 && nextNonSpace(line, end) != null
                     previousWord = null
                     i = end
                 }
                 c in PUNCTUATION_CHARS -> {
-                    out += Token(i, i + 1, Kind.Punctuation)
+                    out += Token(i, i + 1, TokenKind.Punctuation)
                     statementStart = c == ';'
                     if (c != '.') previousWord = null
                     i++
@@ -139,7 +135,7 @@ object PythonLexer {
                 else -> i++   // anything else (e.g. `$`, `?`) stays uncoloured
             }
         }
-        return Line(out, state)
+        return LexedLine(out, state)
     }
 
     private fun isStringStart(line: String, i: Int): Boolean {
@@ -164,32 +160,32 @@ object PythonLexer {
             when {
                 c == '\\' -> {
                     if (!s.raw && i + 1 < line.length) {
-                        out += Token(pieceStart, i, Kind.Str)
-                        out += Token(i, i + 2, Kind.StrEscape)
+                        out += Token(pieceStart, i, TokenKind.Str)
+                        out += Token(i, i + 2, TokenKind.StrEscape)
                         pieceStart = i + 2
                     }
                     i += 2
                 }
                 line.startsWith(s.quote, i) -> {
-                    out += Token(pieceStart, i + s.quote.length, Kind.Str)
+                    out += Token(pieceStart, i + s.quote.length, TokenKind.Str)
                     return i + s.quote.length
                 }
                 s.format && c == '{' && line.startsWith("{{", i) -> i += 2
                 s.format && c == '{' -> {
-                    out += Token(pieceStart, i, Kind.Str)
+                    out += Token(pieceStart, i, TokenKind.Str)
                     val end = scanExpression(line, i + 1)
-                    out += Token(i, i + 1, Kind.Punctuation)
+                    out += Token(i, i + 1, TokenKind.Punctuation)
                     if (end > i + 1) out += lex(line.substring(i + 1, minOf(end, line.length))).tokens.map {
                         it.copy(start = it.start + i + 1, end = it.end + i + 1)
                     }
-                    if (end < line.length) out += Token(end, end + 1, Kind.Punctuation)
+                    if (end < line.length) out += Token(end, end + 1, TokenKind.Punctuation)
                     i = end + 1
                     pieceStart = i
                 }
                 else -> i++
             }
         }
-        if (pieceStart < line.length) out += Token(pieceStart, line.length, Kind.Str)
+        if (pieceStart < line.length) out += Token(pieceStart, line.length, TokenKind.Str)
         return -1
     }
 

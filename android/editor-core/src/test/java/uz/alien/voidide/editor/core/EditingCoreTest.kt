@@ -13,7 +13,7 @@ class EditingCoreTest {
 
     private fun pair(code: String, line: Int, offset: Int): Pair<Pos, Pos>? {
         val lines = code.split('\n')
-        val cache = HighlightCache().apply { update(lines) }
+        val cache = HighlightCache(PythonLexer).apply { update(lines) }
         return BracketMatcher.find(lines, cache::tokens, line, offset)
     }
 

@@ -36,7 +36,9 @@ import uz.alien.voidide.editor.core.BracketMatcher
 import uz.alien.voidide.editor.core.CharWidth
 import uz.alien.voidide.editor.core.EditHistory
 import uz.alien.voidide.editor.core.HighlightCache
-import uz.alien.voidide.editor.core.PythonLexer
+import uz.alien.voidide.editor.core.Language
+import uz.alien.voidide.editor.core.Token
+import uz.alien.voidide.editor.core.TokenKind
 import uz.alien.voidide.editor.core.SmartScroll
 import uz.alien.voidide.editor.core.TextLayout
 import uz.alien.voidide.editor.theme.EditorTheme
@@ -49,7 +51,7 @@ import kotlin.math.min
 /**
  * Void IDE's own code editor view.
  *
- * - Shows code: colours from [PythonLexer], line numbers, two modes: one row per
+ * - Shows code: colours from the [language]'s lexer, line numbers, two modes: one row per
  *   line with horizontal scrolling ([wrap] = false, the default) or word wrap with
  *   a hanging indent.
  * - Edits it: the keyboard works on [buffer] through [CodeInput] (composition as
@@ -76,9 +78,18 @@ class CodeView(context: Context) : View(context) {
     var wrap: Boolean = false
         set(value) { if (field != value) { field = value; relayout() } }
 
-    /** Python colours (and bracket matching); false for other files (.env, .txt): plain text. */
-    var python: Boolean = true
-        set(value) { if (field != value) { field = value; invalidate() } }
+    /** The file's language: its colours and bracket matching ([Language.Plain]: plain text). */
+    var language: Language = Language.Python
+        set(value) {
+            if (field == value) return
+            field = value
+            highlight = value.lexer?.let { HighlightCache(it) }
+            highlight?.update(lines)
+            invalidate()
+        }
+
+    /** A Python file: the debugger and ty's help are for these only. */
+    val python: Boolean get() = language == Language.Python
 
     /** Text size in sp; pinch changes it within [MIN_SP]..[MAX_SP]. */
     var textSizeSp: Float = 13f
@@ -93,7 +104,7 @@ class CodeView(context: Context) : View(context) {
     internal val buffer: Editable = SpannableStringBuilder()
     private var lines: List<String> = listOf("")
     private var lineStarts = IntArray(1)
-    private val highlight = HighlightCache()
+    private var highlight: HighlightCache<*>? = language.lexer?.let { HighlightCache(it) }
     private val history = EditHistory()
 
     val text: String get() = buffer.toString()
@@ -165,11 +176,11 @@ class CodeView(context: Context) : View(context) {
         Selection.setSelection(buffer, 0)
         // The one empty line it starts with is lexed too: an empty file (setText("") changes
         // nothing, so no edit would do it) must draw
-        highlight.update(lines)
+        highlight?.update(lines)
     }
 
-    /** A line's tokens, or none when the text is not Python. */
-    private fun tokens(line: Int): List<PythonLexer.Token> = if (python) highlight.tokens(line) else emptyList()
+    /** A line's tokens, or none for plain text. */
+    private fun tokens(line: Int): List<Token> = highlight?.tokens(line) ?: emptyList()
 
     private fun rebuildLines() {
         lines = buffer.toString().split('\n')
@@ -177,7 +188,7 @@ class CodeView(context: Context) : View(context) {
             var at = 0
             for (i in lines.indices) { starts[i] = at; at += lines[i].length + 1 }
         }
-        highlight.update(lines)
+        highlight?.update(lines)
         relayout()
     }
 
@@ -403,7 +414,7 @@ class CodeView(context: Context) : View(context) {
         if (debugValues.isEmpty() || line !in debugLines || line >= lines.size) return emptyList()
         val text = lines[line]
         return tokens(line).asSequence()
-            .filter { it.kind == PythonLexer.Kind.Name || it.kind == PythonLexer.Kind.SelfName }
+            .filter { it.kind == TokenKind.Name || it.kind == TokenKind.SelfName }
             .mapNotNull { debugValues[text.substring(it.start, it.end)] }
             .distinct().toList()
     }
@@ -414,7 +425,7 @@ class CodeView(context: Context) : View(context) {
         val (line, offset) = position(index)
         if (line !in debugLines) return null
         val token = tokens(line).firstOrNull {
-            offset in it.start..it.end && (it.kind == PythonLexer.Kind.Name || it.kind == PythonLexer.Kind.SelfName)
+            offset in it.start..it.end && (it.kind == TokenKind.Name || it.kind == TokenKind.SelfName)
         } ?: return null
         val value = debugValues[lines[line].substring(token.start, token.end)] ?: return null
         return value to index(line, token.start)
@@ -423,7 +434,7 @@ class CodeView(context: Context) : View(context) {
     private fun showValues(values: List<DebugValue>, x: Float, top: Float, bottom: Float) {
         val t = theme
         valueCard.show(values.map { ValueCard.Item(it.name, it.type, it.value) },
-            ValueCard.Colors(t.dark, t.text, t.colorOf(PythonLexer.Kind.ClassDef), t.colorOf(PythonLexer.Kind.Str)),
+            ValueCard.Colors(t.dark, t.text, t.colorOf(TokenKind.ClassDef), t.colorOf(TokenKind.Str)),
             x, top, bottom)
     }
 
@@ -591,7 +602,7 @@ class CodeView(context: Context) : View(context) {
         if (!hasFocus() || !card.hasContent) return card.dismiss()
         val (x, bottom) = screenPoint(selectionEnd)
         val top = suggestions.topWhenAbove?.takeIf { suggestions.isShowing } ?: (bottom - rowHeight)
-        card.show(InfoCard.Colors(theme.dark, theme.colorOf(PythonLexer.Kind.FunctionDef), theme.error, theme.warning), x, top, bottom,
+        card.show(InfoCard.Colors(theme.dark, theme.colorOf(TokenKind.FunctionDef), theme.error, theme.warning), x, top, bottom,
             lineVisible = bottom > 0f && bottom - rowHeight < height)
     }
 
@@ -1215,7 +1226,7 @@ class CodeView(context: Context) : View(context) {
      * letters) is placed at the x the cursor uses — the sum of measured character widths —
      * so the text and the cursor never drift apart, however many spaces a line has.
      */
-    private fun drawPiece(canvas: Canvas, text: String, a: Int, b: Int, x: Float, y: Float, kind: PythonLexer.Kind?): Float {
+    private fun drawPiece(canvas: Canvas, text: String, a: Int, b: Int, x: Float, y: Float, kind: TokenKind?): Float {
         val w = widths.of(text, a, b)
         // Off-screen pieces and blanks are measured, not drawn.
         if (x + w < gutterWidth || x > width || !hasInk(text, a, b)) return x + w

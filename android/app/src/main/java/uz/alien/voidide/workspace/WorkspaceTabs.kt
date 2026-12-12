@@ -37,6 +37,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Brush
+import androidx.compose.material.icons.outlined.DataObject
 import androidx.compose.material.icons.outlined.Public
 import androidx.compose.material.icons.outlined.SmartToy
 import androidx.compose.material.icons.outlined.TableChart
@@ -75,6 +76,8 @@ enum class ResultKind(val icon: ImageVector, @StringRes val label: Int) {
     Console(Icons.Outlined.Terminal, R.string.result_console),
     Canvas(Icons.Outlined.Brush, R.string.result_canvas),
     Web(Icons.Outlined.Public, R.string.result_web),
+    /** The browser's own console (a page's JavaScript), apart from the program's. */
+    BrowserConsole(Icons.Outlined.DataObject, R.string.result_browser_console),
     Database(Icons.Outlined.TableChart, R.string.result_database),
     Bot(Icons.Outlined.SmartToy, R.string.result_bot),
 }

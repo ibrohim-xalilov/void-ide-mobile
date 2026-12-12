@@ -18,7 +18,7 @@ object BracketMatcher {
      * The pair touching the cursor at ([line], [offset]), or null. The bracket before the
      * cursor wins (it is the one just typed or just passed).
      */
-    fun find(lines: List<String>, tokens: (Int) -> List<PythonLexer.Token>, line: Int, offset: Int): Pair<Pos, Pos>? {
+    fun find(lines: List<String>, tokens: (Int) -> List<Token>, line: Int, offset: Int): Pair<Pos, Pos>? {
         val candidates = listOf(offset - 1, offset)
         for (at in candidates) {
             if (at < 0 || at >= lines[line].length) continue
@@ -31,15 +31,15 @@ object BracketMatcher {
         return null
     }
 
-    private fun isCode(tokens: List<PythonLexer.Token>, at: Int) =
-        tokens.any { it.kind == PythonLexer.Kind.Punctuation && at >= it.start && at < it.end }
+    private fun isCode(tokens: List<Token>, at: Int) =
+        tokens.any { it.kind == TokenKind.Punctuation && at >= it.start && at < it.end }
 
-    private fun forward(lines: List<String>, tokens: (Int) -> List<PythonLexer.Token>, line: Int, at: Int, open: Char): Pos? {
+    private fun forward(lines: List<String>, tokens: (Int) -> List<Token>, line: Int, at: Int, open: Char): Pos? {
         val close = CLOSE[OPEN.indexOf(open)]
         var depth = 0
         for (l in line until minOf(lines.size, line + MAX_LINES)) {
             for (t in tokens(l)) {
-                if (t.kind != PythonLexer.Kind.Punctuation || (l == line && t.start < at)) continue
+                if (t.kind != TokenKind.Punctuation || (l == line && t.start < at)) continue
                 when (lines[l][t.start]) {
                     open -> depth++
                     close -> if (--depth == 0) return Pos(l, t.start)
@@ -49,12 +49,12 @@ object BracketMatcher {
         return null
     }
 
-    private fun backward(lines: List<String>, tokens: (Int) -> List<PythonLexer.Token>, line: Int, at: Int, close: Char): Pos? {
+    private fun backward(lines: List<String>, tokens: (Int) -> List<Token>, line: Int, at: Int, close: Char): Pos? {
         val open = OPEN[CLOSE.indexOf(close)]
         var depth = 0
         for (l in line downTo maxOf(0, line - MAX_LINES)) {
             for (t in tokens(l).asReversed()) {
-                if (t.kind != PythonLexer.Kind.Punctuation || (l == line && t.start > at)) continue
+                if (t.kind != TokenKind.Punctuation || (l == line && t.start > at)) continue
                 when (lines[l][t.start]) {
                     close -> depth++
                     open -> if (--depth == 0) return Pos(l, t.start)

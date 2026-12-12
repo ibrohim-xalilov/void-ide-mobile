@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import uz.alien.voidide.editor.assist.EditSession
+import uz.alien.voidide.editor.core.Language
 import uz.alien.voidide.projects.EnvFile
 import uz.alien.voidide.projects.ProjectException
 import uz.alien.voidide.projects.ProjectStore
@@ -100,6 +101,15 @@ class WorkspaceViewModel(
     /** Each file's breakpoints: lines from 0 (as the editor counts them). Kept while the project is open. */
     val breakpoints: StateFlow<Map<String, Set<Int>>> = _breakpoints.asStateFlow()
 
+    private val _page = MutableStateFlow<String?>(null)
+    /** The project's HTML file shown as a web page (▶ without a main.py), or null. */
+    val page: StateFlow<String?> = _page.asStateFlow()
+
+    private val _pageRevision = MutableStateFlow(0)
+    /** Goes up when the page must load again: ▶, or its files changed (live). */
+    val pageRevision: StateFlow<Int> = _pageRevision.asStateFlow()
+    private var pageReload: Job? = null
+
     /** The file the current Debug run started from: the runner calls it main.py. */
     private var debugEntry: String? = null
 
@@ -160,10 +170,21 @@ class WorkspaceViewModel(
         }
     }
 
-    /** The code changed in [path]'s editor: saved a moment later; main.py's heavy imports preload. */
+    /**
+     * The code changed in [path]'s editor: saved a moment later; main.py's heavy imports preload;
+     * a shown web page loads again when typing pauses.
+     */
     fun onTextChange(path: String, text: String) {
         if (path == ProjectStore.MAIN) runner.setPreloadHint(PythonRunner.heavyImports(text))
         val p = project ?: return
+        if (_page.value != null && Language.of(path) in WEB_LANGUAGES) {
+            pageReload?.cancel()
+            pageReload = viewModelScope.launch {
+                delay(PAGE_RELOAD_DELAY_MS)
+                saveAll()   // the page reads its files from disk
+                _pageRevision.value++
+            }
+        }
         saveJobs[path]?.cancel()
         saveJobs[path] = viewModelScope.launch {
             delay(SAVE_DELAY_MS)
@@ -251,14 +272,44 @@ class WorkspaceViewModel(
      * project's folder, with the values of its .env in os.environ. A [debug] run stops at the
      * breakpoints (or at its first line when there are none): see [resume].
      */
-    fun run(debug: Boolean = false) {
-        val p = project ?: return
+    fun run(debug: Boolean = false): Boolean {
+        val p = project ?: return false
         saveAll()
-        val entry = ProjectStore.MAIN.takeIf { store.exists(p, it) } ?: _current.value?.takeIf(::isPython) ?: return
+        pageEntry(p)?.let { entry ->
+            _page.value = entry
+            _pageRevision.value++
+            return true
+        }
+        _page.value = null
+        val entry = ProjectStore.MAIN.takeIf { store.exists(p, it) } ?: _current.value?.takeIf(::isPython) ?: return false
         val env = if (store.exists(p, ProjectStore.ENV)) EnvFile.parse(store.read(p, ProjectStore.ENV)) else emptyMap()
         debugEntry = entry.takeIf { debug }
         runner.run(session(entry).state.text, env = env, cwd = p.dir, breakpoints = if (debug) runnerBreakpoints(entry) else null)
+        return false
     }
+
+    /**
+     * The HTML file ▶ shows as a page, or null for a Python run: a project with a main.py runs
+     * it (its templates/ are the server's); else the shown .html file, else index.html.
+     */
+    private fun pageEntry(p: ProjectStore.Project): String? {
+        if (store.exists(p, ProjectStore.MAIN)) return null
+        _current.value?.takeIf { Language.of(it) == Language.Html }?.let { return it }
+        return INDEX.takeIf { store.exists(p, it) }
+    }
+
+    /**
+     * The project's file a web page asks for ([path] as in its address), or null: none, or
+     * hidden (.env and .void/ never leave the project), or outside it. Called off the main thread.
+     */
+    fun pageFile(path: String): File? {
+        val base = project?.dir?.canonicalFile ?: return null
+        val name = path.trimStart('/')
+        if (name.isEmpty() || name.split('/').any { it.startsWith(".") }) return null
+        val file = File(base, name).canonicalFile
+        return file.takeIf { it.path.startsWith(base.path + File.separator) && it.isFile }
+    }
+
 
     /** A paused Debug run goes on by [step], with the breakpoints as they are now. */
     fun resume(step: PythonRunner.Step) {
@@ -349,5 +400,10 @@ class WorkspaceViewModel(
     private companion object {
         /** Typing pauses this long and the file is on disk. */
         const val SAVE_DELAY_MS = 400L
+        /** Typing pauses this long and the shown web page loads again. */
+        const val PAGE_RELOAD_DELAY_MS = 500L
+        /** The page ▶ shows when the shown file is not one. */
+        const val INDEX = "index.html"
+        val WEB_LANGUAGES = setOf(Language.Html, Language.Css, Language.JavaScript)
     }
 }

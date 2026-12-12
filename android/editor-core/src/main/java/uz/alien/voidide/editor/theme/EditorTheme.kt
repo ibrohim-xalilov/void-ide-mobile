@@ -1,6 +1,6 @@
 package uz.alien.voidide.editor.theme
 
-import uz.alien.voidide.editor.core.PythonLexer.Kind
+import uz.alien.voidide.editor.core.TokenKind
 
 /**
  * Colours of the code editor (ARGB). Our own palettes: no theme files of other
@@ -20,11 +20,11 @@ data class EditorTheme(
     val cursor: Int,
     val error: Int,
     val warning: Int,
-    val tokens: Map<Kind, Int>,
+    val tokens: Map<TokenKind, Int>,
     /** Kinds drawn in italics (comments in most themes). */
-    val italic: Set<Kind> = setOf(Kind.Comment),
+    val italic: Set<TokenKind> = setOf(TokenKind.Comment),
 ) {
-    fun colorOf(kind: Kind?): Int = kind?.let { tokens[it] } ?: text
+    fun colorOf(kind: TokenKind?): Int = kind?.let { tokens[it] } ?: text
 
     companion object {
         private fun c(hex: Long) = hex.toInt()
@@ -36,10 +36,10 @@ data class EditorTheme(
             currentLine = c(0xFF26282E), selection = c(0xFF214283), cursor = c(0xFFFD9000),   // the brand's orange
             error = c(0xFFF75464), warning = c(0xFFE0B000),
             tokens = mapOf(
-                Kind.Keyword to c(0xFFCF8E6D), Kind.Constant to c(0xFFCF8E6D), Kind.Builtin to c(0xFF8888C6),
-                Kind.SelfName to c(0xFF94558D), Kind.FunctionDef to c(0xFF56A8F5), Kind.ClassDef to c(0xFF2FBAA3),
-                Kind.Call to c(0xFF57AAF7), Kind.Decorator to c(0xFFB3AE60), Kind.Number to c(0xFF2AACB8),
-                Kind.Str to c(0xFF6AAB73), Kind.StrEscape to c(0xFFCF8E6D), Kind.Comment to c(0xFF7A7E85),
+                TokenKind.Keyword to c(0xFFCF8E6D), TokenKind.Constant to c(0xFFCF8E6D), TokenKind.Builtin to c(0xFF8888C6),
+                TokenKind.SelfName to c(0xFF94558D), TokenKind.FunctionDef to c(0xFF56A8F5), TokenKind.ClassDef to c(0xFF2FBAA3),
+                TokenKind.Call to c(0xFF57AAF7), TokenKind.Decorator to c(0xFFB3AE60), TokenKind.Number to c(0xFF2AACB8),
+                TokenKind.Str to c(0xFF6AAB73), TokenKind.StrEscape to c(0xFFCF8E6D), TokenKind.Comment to c(0xFF7A7E85),
             ),
         )
 
@@ -50,10 +50,10 @@ data class EditorTheme(
             currentLine = c(0xFFF6F6F8), selection = c(0xFFA6D2FF), cursor = c(0xFFD9770A),   // the brand's orange, a shade deeper on white
             error = c(0xFFE51400), warning = c(0xFFBE9117),
             tokens = mapOf(
-                Kind.Keyword to c(0xFF0033B3), Kind.Constant to c(0xFF0033B3), Kind.Builtin to c(0xFF000080),
-                Kind.SelfName to c(0xFF94558D), Kind.FunctionDef to c(0xFF00627A), Kind.ClassDef to c(0xFF008080),
-                Kind.Call to c(0xFF00627A), Kind.Decorator to c(0xFF9E880D), Kind.Number to c(0xFF1750EB),
-                Kind.Str to c(0xFF067D17), Kind.StrEscape to c(0xFF0037A6), Kind.Comment to c(0xFF8C8C8C),
+                TokenKind.Keyword to c(0xFF0033B3), TokenKind.Constant to c(0xFF0033B3), TokenKind.Builtin to c(0xFF000080),
+                TokenKind.SelfName to c(0xFF94558D), TokenKind.FunctionDef to c(0xFF00627A), TokenKind.ClassDef to c(0xFF008080),
+                TokenKind.Call to c(0xFF00627A), TokenKind.Decorator to c(0xFF9E880D), TokenKind.Number to c(0xFF1750EB),
+                TokenKind.Str to c(0xFF067D17), TokenKind.StrEscape to c(0xFF0037A6), TokenKind.Comment to c(0xFF8C8C8C),
             ),
         )
 
@@ -64,11 +64,11 @@ data class EditorTheme(
             currentLine = c(0xFF131721), selection = c(0xFF273747), cursor = c(0xFFE6B450),
             error = c(0xFFD95757), warning = c(0xFFE6B673),
             tokens = mapOf(
-                Kind.Keyword to c(0xFFFF8F40), Kind.Constant to c(0xFFD2A6FF), Kind.Builtin to c(0xFF59C2FF),
-                Kind.SelfName to c(0xFFF07178), Kind.FunctionDef to c(0xFFFFB454), Kind.ClassDef to c(0xFF59C2FF),
-                Kind.Call to c(0xFFFFB454), Kind.Decorator to c(0xFFE6C08A), Kind.Number to c(0xFFD2A6FF),
-                Kind.Str to c(0xFFAAD94C), Kind.StrEscape to c(0xFF95E6CB), Kind.Comment to c(0xFF5C6773),
-                Kind.Operator to c(0xFFF29668),
+                TokenKind.Keyword to c(0xFFFF8F40), TokenKind.Constant to c(0xFFD2A6FF), TokenKind.Builtin to c(0xFF59C2FF),
+                TokenKind.SelfName to c(0xFFF07178), TokenKind.FunctionDef to c(0xFFFFB454), TokenKind.ClassDef to c(0xFF59C2FF),
+                TokenKind.Call to c(0xFFFFB454), TokenKind.Decorator to c(0xFFE6C08A), TokenKind.Number to c(0xFFD2A6FF),
+                TokenKind.Str to c(0xFFAAD94C), TokenKind.StrEscape to c(0xFF95E6CB), TokenKind.Comment to c(0xFF5C6773),
+                TokenKind.Operator to c(0xFFF29668),
             ),
         )
 
@@ -79,11 +79,11 @@ data class EditorTheme(
             currentLine = c(0xFF073642), selection = c(0xFF274642), cursor = c(0xFFD30102),
             error = c(0xFFDC322F), warning = c(0xFFB58900),
             tokens = mapOf(
-                Kind.Keyword to c(0xFF859900), Kind.Constant to c(0xFFCB4B16), Kind.Builtin to c(0xFF268BD2),
-                Kind.SelfName to c(0xFF6C71C4), Kind.FunctionDef to c(0xFF268BD2), Kind.ClassDef to c(0xFFCB4B16),
-                Kind.Call to c(0xFFB58900), Kind.Decorator to c(0xFF6C71C4), Kind.Number to c(0xFFD33682),
-                Kind.Str to c(0xFF2AA198), Kind.StrEscape to c(0xFFDC322F), Kind.Comment to c(0xFF586E75),
-                Kind.Operator to c(0xFF859900),
+                TokenKind.Keyword to c(0xFF859900), TokenKind.Constant to c(0xFFCB4B16), TokenKind.Builtin to c(0xFF268BD2),
+                TokenKind.SelfName to c(0xFF6C71C4), TokenKind.FunctionDef to c(0xFF268BD2), TokenKind.ClassDef to c(0xFFCB4B16),
+                TokenKind.Call to c(0xFFB58900), TokenKind.Decorator to c(0xFF6C71C4), TokenKind.Number to c(0xFFD33682),
+                TokenKind.Str to c(0xFF2AA198), TokenKind.StrEscape to c(0xFFDC322F), TokenKind.Comment to c(0xFF586E75),
+                TokenKind.Operator to c(0xFF859900),
             ),
         )
 
@@ -94,11 +94,11 @@ data class EditorTheme(
             currentLine = c(0xFFF3F4F5), selection = c(0xFFD8E6F6), cursor = c(0xFFFFAA33),
             error = c(0xFFE65050), warning = c(0xFFB8860B),
             tokens = mapOf(
-                Kind.Keyword to c(0xFFFA8D3E), Kind.Constant to c(0xFFA37ACC), Kind.Builtin to c(0xFF55B4D4),
-                Kind.SelfName to c(0xFFF07171), Kind.FunctionDef to c(0xFFF2AE49), Kind.ClassDef to c(0xFF399EE6),
-                Kind.Call to c(0xFFF2AE49), Kind.Decorator to c(0xFFE6BA7E), Kind.Number to c(0xFFA37ACC),
-                Kind.Str to c(0xFF86B300), Kind.StrEscape to c(0xFF4CBF99), Kind.Comment to c(0xFFADAEB1),
-                Kind.Operator to c(0xFFED9366),
+                TokenKind.Keyword to c(0xFFFA8D3E), TokenKind.Constant to c(0xFFA37ACC), TokenKind.Builtin to c(0xFF55B4D4),
+                TokenKind.SelfName to c(0xFFF07171), TokenKind.FunctionDef to c(0xFFF2AE49), TokenKind.ClassDef to c(0xFF399EE6),
+                TokenKind.Call to c(0xFFF2AE49), TokenKind.Decorator to c(0xFFE6BA7E), TokenKind.Number to c(0xFFA37ACC),
+                TokenKind.Str to c(0xFF86B300), TokenKind.StrEscape to c(0xFF4CBF99), TokenKind.Comment to c(0xFFADAEB1),
+                TokenKind.Operator to c(0xFFED9366),
             ),
         )
 
@@ -109,7 +109,7 @@ data class EditorTheme(
             currentLine = c(0xFFEEE8D5), selection = c(0xFFDDD6C1), cursor = c(0xFFD30102),
             error = c(0xFFDC322F), warning = c(0xFFB58900),
             // Solarized's accents are the same by day and by night; only the base tones swap.
-            tokens = SOLARIZED_DARK.tokens + (Kind.Comment to c(0xFF93A1A1)),
+            tokens = SOLARIZED_DARK.tokens + (TokenKind.Comment to c(0xFF93A1A1)),
         )
 
         /** Every variant (both of each pair). */

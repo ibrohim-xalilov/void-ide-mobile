@@ -40,6 +40,7 @@
     <string name="field_name">Name</string>
     <string name="action_create">Create</string>
     <string name="action_cancel">Cancel</string>
+    <string name="action_ok">OK</string>
     <string name="action_rename">Rename</string>
     <string name="action_delete">Delete</string>
 
@@ -112,6 +113,7 @@
     <string name="result_console">Console</string>
     <string name="result_canvas">Canvas</string>
     <string name="result_web">Web page</string>
+    <string name="result_browser_console">Browser console</string>
     <string name="result_database">Database</string>
     <string name="result_bot">Bot</string>
     <string name="action_more">More</string>
