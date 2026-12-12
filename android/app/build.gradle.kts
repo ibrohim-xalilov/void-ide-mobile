@@ -83,6 +83,10 @@ dependencies {
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.core.splashscreen)
+    // Google Play's in-app updates: a new version is offered in the app (installs from Play only)
+    implementation(libs.play.app.update.ktx)
+    // It brings an old Fragment: activity results (its Update dialog) need 1.3 or later
+    implementation(libs.androidx.fragment)
     implementation(libs.androidx.lifecycle.runtime.ktx)
     implementation(libs.androidx.lifecycle.runtime.compose)
     implementation(libs.androidx.lifecycle.viewmodel.compose)

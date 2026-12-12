@@ -13,6 +13,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.LaunchedEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import uz.alien.voidide.navigation.VoidAppShell
@@ -23,6 +24,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import uz.alien.voidide.ui.theme.VoidTheme
+import uz.alien.voidide.update.AppUpdates
+import uz.alien.voidide.update.UpdatePrompt
 import uz.alien.voidide.welcome.WelcomeScreen
 import uz.alien.voidide.welcome.consumeWelcome
 
@@ -48,6 +51,8 @@ class MainActivity : ComponentActivity() {
         }
         applySystemBars(dark = resources.configuration.isNight())
         val settings = (application as VoidApp).container.settings
+        // A new version from Play, offered in the app (registered here: before the activity starts)
+        val updates = AppUpdates(this)
 
         setContent {
             val themeMode by settings.themeMode.collectAsStateWithLifecycle(ThemeMode.SYSTEM)
@@ -60,8 +65,12 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(dark) { applySystemBars(dark) }
             VoidTheme(darkTheme = dark) {
                 var welcome by rememberSaveable { mutableStateOf(welcomeThisVersion) }
-                Crossfade(welcome, animationSpec = tween(WELCOME_FADE_MS), label = "welcome") { showing ->
-                    if (showing) WelcomeScreen(play = splashGone, onFinished = { welcome = false }) else VoidAppShell()
+                Box {
+                    Crossfade(welcome, animationSpec = tween(WELCOME_FADE_MS), label = "welcome") { showing ->
+                        if (showing) WelcomeScreen(play = splashGone, onFinished = { welcome = false }) else VoidAppShell()
+                    }
+                    // Not over the welcome: the app is met first
+                    if (!welcome) UpdatePrompt(updates)
                 }
             }
         }

@@ -122,6 +122,11 @@
     <string name="result_database">Database</string>
     <string name="result_bot">Bot</string>
     <string name="action_more">More</string>
+    <!-- A new version from Google Play, offered in the app -->
+    <string name="update_available">A new version of Void IDE is out</string>
+    <string name="update_action">Update</string>
+    <string name="update_downloaded">The new version is downloaded</string>
+    <string name="update_restart">Restart</string>
     <!-- The floating cursor keys (△ ◁ ▷ ▽) over the code and the console -->
     <string name="menu_show_arrow_keys">Show arrow keys</string>
     <string name="menu_hide_arrow_keys">Hide arrow keys</string>
