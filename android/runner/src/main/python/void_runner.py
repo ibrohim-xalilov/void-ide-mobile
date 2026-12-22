@@ -377,6 +377,10 @@ def run(code, cwd, env_json, bridge, debug_json=None):
 
     import canvas
     canvas._bridge = bridge
+    # egame's window opens only when the program draws something with it.
+    import egame
+    from egame import _android
+    egame._rt.attach(_android.AndroidBackend(bridge), cwd, code)
 
     # Threads that exist before the program starts are not the program's.
     threads_before = set(threading.enumerate())
@@ -397,6 +401,7 @@ def run(code, cwd, env_json, bridge, debug_json=None):
     try:
         program = compile(code, FILENAME, "exec")
         names = {"__name__": "__main__", "__file__": FILENAME, "__builtins__": builtins}
+        egame._rt.game_globals = names   # hints name the learner's own variables
         if debug_json:
             debugger = _Debugger(bridge, output, cwd, json.loads(debug_json).get("breakpoints"))
             sys.stdin.where = debugger.where
@@ -407,6 +412,7 @@ def run(code, cwd, env_json, bridge, debug_json=None):
                 sys.settrace(None)
         else:
             exec(program, names)
+        egame._finish()   # its last animations still play; the last picture stays
         _join_user_threads(threads_before)
     except SystemExit as e:
         exit_code = _exit_code(e)

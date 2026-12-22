@@ -1,0 +1,11 @@
+{
+  "order": 1,
+  "icon": "game",
+  "emoji": "🏡",
+  "title": "Day and night",
+  "about": "A picture made of shapes; tap and the night comes",
+  "name": "Day and night",
+  "files": {
+    "main.py": "main.py"
+  }
+}

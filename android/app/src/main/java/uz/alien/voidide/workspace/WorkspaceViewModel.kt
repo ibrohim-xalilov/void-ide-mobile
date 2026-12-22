@@ -35,6 +35,8 @@ sealed interface WorkspaceMessage {
     data class FormatUnavailable(val reason: ToolUnavailable) : WorkspaceMessage
     /** A file action the project store refused. */
     data class FileRefused(val reason: ProjectException.Reason, val path: String) : WorkspaceMessage
+    /** The sample was changed: it is now the learner's own project, called [name]. */
+    data class Kept(val name: String) : WorkspaceMessage
 }
 
 /**
@@ -52,9 +54,20 @@ class WorkspaceViewModel(
     val runner: PythonRunner,
 ) : ViewModel() {
 
-    /** The project, or null if it is gone (deleted meanwhile): the screen then goes back. */
-    val project: ProjectStore.Project? = store.get(projectId)?.let(store::touch)
+    private val _project = MutableStateFlow(store.get(projectId)?.let(store::touch))
+    /**
+     * The project, or null if it is gone (deleted meanwhile): the screen then goes back. A
+     * sample's draft until its first change, then the learner's own (see [ProjectStore.keep]):
+     * the same folder, so nothing else here changes.
+     */
+    val projectState: StateFlow<ProjectStore.Project?> = _project.asStateFlow()
+    private val project: ProjectStore.Project? get() = _project.value
     private val dir: File = project?.dir ?: File(projectId)
+
+    /** A draft's files as the sample has them: a text that differs is a change. */
+    private val sampleFiles: Map<String, String> = project?.takeIf { it.sample != null }?.let { p ->
+        store.tree(p).filter { !it.isDir && it.isText }.associate { it.path to store.read(p, it.path) }
+    }.orEmpty()
 
     /** Completions, signatures and errors for the shown file; started here, closed with us. */
     val ty: TyClient = tyFor(dir)
@@ -128,10 +141,11 @@ class WorkspaceViewModel(
         viewModelScope.launch { _textSize.value = settings.editorTextSize.first() }
         viewModelScope.launch { _wrap.value = settings.editorWrap.first() }
         viewModelScope.launch { _arrowKeys.value = settings.arrowKeys.first() }
-        if (project != null) {
+        val opened = project
+        if (opened != null) {
             refreshTreeNow()
             // What ▶ starts first: a Python program, a page, a JavaScript program; else any text file
-            val first = listOf(ProjectStore.MAIN, INDEX, MAIN_JS).firstOrNull { store.exists(project, it) }
+            val first = listOf(ProjectStore.MAIN, INDEX, MAIN_JS).firstOrNull { store.exists(opened, it) }
                 ?: _tree.value.firstOrNull { !it.isDir && it.isText }?.path
             first?.let(::open)
             // ty reads the libraries' sources, which the runner puts on disk while it warms up
@@ -196,6 +210,7 @@ class WorkspaceViewModel(
      */
     fun onTextChange(path: String, text: String) {
         if (path == ProjectStore.MAIN) runner.setPreloadHint(PythonRunner.heavyImports(text))
+        if (text != sampleFiles[path]) keep()
         val p = project ?: return
         if (_page.value != null && Language.of(path) in WEB_LANGUAGES) {
             pageReload?.cancel()
@@ -256,12 +271,21 @@ class WorkspaceViewModel(
     }
 
     private fun fileAction(action: (ProjectStore.Project) -> Unit) {
+        keep()
         val p = project ?: return
         try {
             action(p)
         } catch (e: ProjectException) {
             _messages.trySend(WorkspaceMessage.FileRefused(e.reason, e.path))
         }
+    }
+
+    /** A sample's draft, changed: from now on the learner's own project. */
+    private fun keep() {
+        val p = project?.takeIf { it.sample != null } ?: return
+        val kept = runCatching { store.keep(p) }.getOrNull() ?: return
+        _project.value = kept
+        _messages.trySend(WorkspaceMessage.Kept(kept.name))
     }
 
     private fun refreshTreeNow() {

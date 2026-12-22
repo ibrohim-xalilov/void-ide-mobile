@@ -101,7 +101,20 @@ class PythonRunner(context: Context) {
         Out("out"),
     }
 
-    data class CanvasSize(val width: Int, val height: Int)
+    /**
+     * An open canvas: canvas.open()'s logical size, or egame's window ([game]; its height is the
+     * window's own), which shows the pult when the program reads keys ([keys]).
+     */
+    data class CanvasSize(
+        val width: Int,
+        val height: Int,
+        val game: Boolean = false,
+        val keys: Boolean = false,
+        /** egame: the program reads tilt (the window starts the motion sensor). */
+        val tilt: Boolean = false,
+        /** egame: the project folder, where its pictures and sounds are. */
+        val dir: String? = null,
+    )
 
     enum class Stream { Out, Err, In, System }
 
@@ -151,6 +164,7 @@ class PythonRunner(context: Context) {
     private var pendingDebug: String? = null
     private var preloadHint: List<String> = emptyList()
     private var frameSink: FrameSink? = null
+    private var gameSink: GameSink? = null
     private var pendingFrame: Pair<Session, ByteArray>? = null   // arrived before a sink was attached
     private var started = false
     private var closed = false
@@ -257,6 +271,21 @@ class PythonRunner(context: Context) {
 
     fun detachCanvas(sink: FrameSink) = onMain {
         if (frameSink === sink) frameSink = null
+        if (gameSink === sink) gameSink = null
+    }
+
+    /** egame's window: its events (sounds, vibrations) go to [sink]; attach it with [attachCanvas] too. */
+    fun attachGame(sink: GameSink) = onMain { gameSink = sink }
+
+    fun detachGame(sink: GameSink) = onMain { if (gameSink === sink) gameSink = null }
+
+    /** Input from egame's window (one JSON object) to the running program. */
+    fun sendGameInput(json: String) = onMain {
+        val s = session ?: return@onMain
+        if (!_status.value.busy) return@onMain   // a new runner must not start with old input
+        sendTo(s, Message.obtain(null, Protocol.MSG_GAME_INPUT).apply {
+            data = Bundle().apply { putString(Protocol.KEY_TEXT, json) }
+        })
     }
 
     /** Hides the canvas; a still-running program keeps going without drawing. */
@@ -385,6 +414,18 @@ class PythonRunner(context: Context) {
             }
             Protocol.MSG_CANVAS_OPEN ->
                 _status.update { it.copy(canvas = CanvasSize(msg.arg1, msg.arg2)) }
+            Protocol.MSG_GAME_OPEN ->
+                _status.update {
+                    it.copy(canvas = CanvasSize(GAME_WIDTH, 0, game = true, keys = msg.arg1 == 1,
+                        tilt = msg.arg2 == 1, dir = data.getString(Protocol.KEY_TEXT)))
+                }
+            Protocol.MSG_GAME_EVENT -> {
+                val json = data.getString(Protocol.KEY_TEXT).orEmpty()
+                val event = runCatching { JSONObject(json) }.getOrNull() ?: return
+                // A hint is for the learner reading the console; the rest is the window's
+                if (event.optString("t") == "hint") print(Stream.Out, "💡 " + event.optString("text") + "\n")
+                else gameSink?.onGameEvent(event)
+            }
             Protocol.MSG_FRAME -> {
                 val frame = data.getByteArray(Protocol.KEY_FRAME) ?: ByteArray(0)
                 when {
@@ -480,6 +521,8 @@ class PythonRunner(context: Context) {
 
     companion object {
         private const val DEATH_TIMEOUT_MS = 3_000L
+        /** egame's logical width: x goes from 0 to 400 on every phone. */
+        const val GAME_WIDTH = 400
         /** The program's file name in tracebacks (void_runner.py runs the code under it). */
         const val FILENAME = "main.py"
 

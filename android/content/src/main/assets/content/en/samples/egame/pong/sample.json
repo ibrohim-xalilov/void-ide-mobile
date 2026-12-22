@@ -1,0 +1,11 @@
+{
+  "order": 7,
+  "icon": "game",
+  "emoji": "🏓",
+  "title": "Ping-pong",
+  "about": "You against the computer, first to five",
+  "name": "Ping-pong",
+  "files": {
+    "main.py": "main.py"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "order": 15,
+  "icon": "game",
+  "emoji": "👾",
+  "title": "Monster night",
+  "about": "Tap the monsters; each kind is a class that moves its own way",
+  "name": "Monster night",
+  "files": {
+    "main.py": "main.py"
+  }
+}

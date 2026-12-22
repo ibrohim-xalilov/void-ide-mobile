@@ -35,6 +35,7 @@ class RunnerService : Service() {
     private val commands = LinkedBlockingQueue<Command>()
     private val inputQueue = LinkedBlockingQueue<String>()
     private val resumeQueue = LinkedBlockingQueue<String>()
+    private val gameInput = java.util.concurrent.ConcurrentLinkedQueue<String>()
     private val outputCredits = Semaphore(Protocol.OUTPUT_CREDITS)
     private val frameCredits = Semaphore(Protocol.FRAME_CREDITS)
     private val lastDrawMicros = AtomicInteger(-1)
@@ -71,6 +72,7 @@ class RunnerService : Service() {
                 msg.data.getString(Protocol.KEY_STEP).orEmpty() + "\n" + (msg.data.getString(Protocol.KEY_BREAKPOINTS) ?: "{}")
             )
             Protocol.MSG_INPUT -> inputQueue.offer(msg.data.getString(Protocol.KEY_TEXT).orEmpty())
+            Protocol.MSG_GAME_INPUT -> msg.data.getString(Protocol.KEY_TEXT)?.let(gameInput::offer)
             Protocol.MSG_OUTPUT_ACK -> outputCredits.release()
             Protocol.MSG_FRAME_ACK -> {
                 lastDrawMicros.set(msg.arg1)
@@ -116,7 +118,7 @@ class RunnerService : Service() {
                 }
             }
         }
-        val bridge = PyBridge(::send, inputQueue, resumeQueue, outputCredits, frameCredits, lastDrawMicros)
+        val bridge = PyBridge(::send, inputQueue, resumeQueue, outputCredits, frameCredits, lastDrawMicros, gameInput)
         val runStarted = SystemClock.elapsedRealtime()
         val exitCode = try {
             runner.callAttr("run", request.code, request.cwd, request.envJson, bridge, request.debugJson).toInt()
@@ -157,7 +159,7 @@ class RunnerService : Service() {
         const val PYTHON_STACK_SIZE = 16L * 1024 * 1024
 
         /** Must match extractPackages in runner/build.gradle.kts. */
-        const val EDITOR_SOURCES = "canvas,aiogram,fastapi,starlette,pydantic,pydantic_core,pydantic_settings," +
+        const val EDITOR_SOURCES = "canvas,egame,aiogram,fastapi,starlette,pydantic,pydantic_core,pydantic_settings," +
             "annotated_doc,annotated_types,typing_inspection,sqlalchemy,uvicorn,dotenv"
     }
 }
@@ -170,6 +172,7 @@ class PyBridge internal constructor(
     private val credits: Semaphore,
     private val frameCredits: Semaphore,
     private val lastDrawMicros: AtomicInteger,
+    private val gameInput: java.util.Queue<String>,
 ) {
     fun write(stream: String, text: String) {
         var start = 0
@@ -186,6 +189,38 @@ class PyBridge internal constructor(
 
     fun openCanvas(width: Int, height: Int) {
         send(Message.obtain(null, Protocol.MSG_CANVAS_OPEN, width, height))
+    }
+
+    /**
+     * egame's window opens; [keys]: the program reads keys, so the window shows the pult;
+     * [tilt]: it reads tilt, so the window starts the motion sensor; [dir]: the project folder
+     * (pictures and sounds by name come from there).
+     */
+    fun gameOpen(keys: Boolean, tilt: Boolean, dir: String) {
+        // egame keeps its own 60 frames a second: it may build a frame while the app still
+        // draws the last two (canvas.open() is paced by drawing, one frame ahead)
+        frameCredits.release(Protocol.GAME_FRAME_CREDITS - Protocol.FRAME_CREDITS)
+        send(Message.obtain(null, Protocol.MSG_GAME_OPEN, if (keys) 1 else 0, if (tilt) 1 else 0).apply {
+            data = Bundle().apply { putString(Protocol.KEY_TEXT, dir) }
+        })
+    }
+
+    /** One event from egame (a sound, a vibration, a hint), as JSON. */
+    fun gameEvent(json: String) {
+        send(Message.obtain(null, Protocol.MSG_GAME_EVENT).apply {
+            data = Bundle().apply { putString(Protocol.KEY_TEXT, json) }
+        })
+    }
+
+    /** The window's input since the last call, as a JSON array of objects (never waits). */
+    fun gameInput(): String {
+        val sb = StringBuilder("[")
+        while (true) {
+            val item = gameInput.poll() ?: break
+            if (sb.length > 1) sb.append(',')
+            sb.append(item)
+        }
+        return sb.append(']').toString()
     }
 
     /**

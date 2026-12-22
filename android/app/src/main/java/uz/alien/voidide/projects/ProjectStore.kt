@@ -13,16 +13,32 @@ import java.util.UUID
  * dates); anything else under [root] is ignored. Paths given to the file
  * methods are relative ("app/models.py") and can never leave the project.
  * What it refuses comes as a [ProjectException]: the app says why in words.
+ *
+ * A sample opens as a draft ([openSample]): a project folder like any other, but hidden from
+ * [list], and the same folder each time the sample opens (its files back as they came). The
+ * first change [keep]s it: from then on it is the learner's own project, and the sample's next
+ * opening makes a new draft. So looking at a sample ten times makes no copies.
  */
 class ProjectStore(private val root: File) {
 
-    data class Project(val id: String, val name: String, val dir: File, val createdAt: Long, val openedAt: Long)
+    data class Project(
+        val id: String,
+        val name: String,
+        val dir: File,
+        val createdAt: Long,
+        val openedAt: Long,
+        /** The sample this is an unchanged draft of ("egame/stars"), or null: the learner's own. */
+        val sample: String? = null,
+    )
 
     /** One row of the file tree: [path] is relative with "/", [depth] for indentation. */
     data class Node(val path: String, val name: String, val isDir: Boolean, val depth: Int, val isText: Boolean, val size: Long)
 
+    /** The learner's own projects, last opened first (sample drafts are not theirs). */
     fun list(): List<Project> =
-        root.listFiles().orEmpty().mapNotNull(::load).sortedByDescending { it.openedAt }
+        all().filter { it.sample == null }.sortedByDescending { it.openedAt }
+
+    private fun all(): List<Project> = root.listFiles().orEmpty().mapNotNull(::load)
 
     fun get(id: String): Project? = load(File(root, id))
 
@@ -30,11 +46,29 @@ class ProjectStore(private val root: File) {
      * A new project named [name] (made unique; [fallbackName] when blank, the app's word for
      * "Project") with [files] (relative path -> text).
      */
-    fun create(name: String, files: Map<String, String> = mapOf(MAIN to DEFAULT_MAIN), fallbackName: String = "Project"): Project {
+    fun create(name: String, files: Map<String, String> = mapOf(MAIN to DEFAULT_MAIN), fallbackName: String = "Project"): Project =
+        make(uniqueName(name.trim().ifEmpty { fallbackName }), files, sample = null)
+
+    /**
+     * Sample [key]'s draft named [name], with [files] as the sample has them: its folder of the
+     * last time (anything the program wrote there gone), else a new one.
+     */
+    fun openSample(key: String, name: String, files: Map<String, String>): Project {
+        val draft = all().firstOrNull { it.sample == key } ?: return make(name, files, sample = key)
+        draft.dir.listFiles().orEmpty().filter { it.name !in HIDDEN }.forEach { it.deleteRecursively() }
+        for ((path, text) in files) write(draft, path, text)
+        return touch(draft.copy(name = name))
+    }
+
+    /** A sample's draft becomes the learner's own project (a name of its own); others stay as they are. */
+    fun keep(project: Project): Project =
+        if (project.sample == null) project
+        else project.copy(name = uniqueName(project.name), sample = null).also(::save)
+
+    private fun make(name: String, files: Map<String, String>, sample: String?): Project {
         val id = "p" + UUID.randomUUID().toString().replace("-", "").take(12)
-        val dir = File(root, id)
         val now = System.currentTimeMillis()
-        val project = Project(id, uniqueName(name.trim().ifEmpty { fallbackName }), dir, now, now)
+        val project = Project(id, name, File(root, id), now, now, sample)
         save(project)
         for ((path, text) in files) write(project, path, text)
         return project
@@ -158,6 +192,7 @@ class ProjectStore(private val root: File) {
             dir = dir,
             createdAt = p.getProperty("created")?.toLongOrNull() ?: 0,
             openedAt = p.getProperty("opened")?.toLongOrNull() ?: 0,
+            sample = p.getProperty("sample"),
         )
     }
 
@@ -168,6 +203,7 @@ class ProjectStore(private val root: File) {
         p.setProperty("name", project.name)
         p.setProperty("created", project.createdAt.toString())
         p.setProperty("opened", project.openedAt.toString())
+        project.sample?.let { p.setProperty("sample", it) }
         meta.outputStream().use { p.store(it, "Void IDE project") }
     }
 

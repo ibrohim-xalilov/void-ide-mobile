@@ -10,6 +10,7 @@ import org.json.JSONObject
  * {
  *   "order": 3,                      // place in the list
  *   "icon": "bot",                   // the app's icon for it: console, canvas, bot, web, javascript, page
+ *   "emoji": "🚀",                   // a sample's picture in the list (optional)
  *   "title": "Telegram bot",
  *   "about": "A bot that answers in Telegram (aiogram)",   // one line, in the list
  *   "name": "Telegram bot",          // the new project's name, unless the learner types one
@@ -28,19 +29,23 @@ data class ProjectTemplate(
     val id: String,
     val order: Int,
     val icon: String,
+    /** A sample's picture in the list, or "". */
+    val emoji: String,
     val title: String,
     val about: String,
     val defaultName: String,
     val intro: String,
     val asks: List<Ask>,
     val files: Map<String, String>,
+    /** Where it is: [ContentRepository.TEMPLATES], or "samples/<collection>" for a sample. */
+    val folder: String = ContentRepository.TEMPLATES,
 ) {
     /** A value the start dialog asks for, written as `KEY=value` into [file] (e.g. .env). */
     data class Ask(val key: String, val file: String, val label: String, val hint: String)
 
     companion object {
-        /** [json] is template.json of the template in folder [id]. */
-        fun parse(id: String, json: String): ProjectTemplate {
+        /** [json] is template.json (sample.json) of the template in folder [id] of [folder]. */
+        fun parse(id: String, json: String, folder: String = ContentRepository.TEMPLATES): ProjectTemplate {
             val o = JSONObject(json)
             val files = o.getJSONObject("files")
             val asks = o.optJSONArray("ask")
@@ -48,6 +53,7 @@ data class ProjectTemplate(
                 id = id,
                 order = o.optInt("order", Int.MAX_VALUE),
                 icon = o.optString("icon", id),
+                emoji = o.optString("emoji"),
                 title = o.getString("title"),
                 about = o.optString("about"),
                 defaultName = o.optString("name").ifEmpty { o.getString("title") },
@@ -57,6 +63,7 @@ data class ProjectTemplate(
                     Ask(a.getString("key"), a.getString("file"), a.optString("label", a.getString("key")), a.optString("hint"))
                 },
                 files = files.keys().asSequence().associateWith { files.getString(it) },
+                folder = folder,
             )
         }
 

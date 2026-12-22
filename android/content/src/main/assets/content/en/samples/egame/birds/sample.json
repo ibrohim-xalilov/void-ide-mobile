@@ -1,0 +1,11 @@
+{
+  "order": 13,
+  "icon": "game",
+  "emoji": "🐦",
+  "title": "Feed the birds",
+  "about": "Tap to throw a seed; the nearest bird flies to eat it",
+  "name": "Feed the birds",
+  "files": {
+    "main.py": "main.py"
+  }
+}

@@ -124,7 +124,8 @@ fun WorkspaceRouteScreen(projectId: String, onBack: () -> Unit) {
     val vm = appViewModel {
         WorkspaceViewModel(it.settings, it.projects, projectId, it::tyClient, it.formatter, it.runner)
     }
-    val project = vm.project
+    val shownProject by vm.projectState.collectAsStateWithLifecycle()
+    val project = shownProject
     if (project == null) {
         // Deleted meanwhile: nothing to show
         LaunchedEffect(Unit) { onBack() }
@@ -767,6 +768,7 @@ private fun Context.messageText(message: WorkspaceMessage): String = when (messa
         if (message.line != null) getString(R.string.format_failed_line, message.line, message.message)
         else getString(R.string.format_failed, message.message)
     is WorkspaceMessage.FormatUnavailable -> getString(R.string.format_failed, getString(message.reason.text))
+    is WorkspaceMessage.Kept -> getString(R.string.sample_kept, message.name)
     is WorkspaceMessage.FileRefused -> getString(
         when (message.reason) {
             ProjectException.Reason.AlreadyExists -> R.string.file_error_exists

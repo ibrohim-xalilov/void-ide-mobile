@@ -1,0 +1,11 @@
+{
+  "order": 4,
+  "icon": "game",
+  "emoji": "🎹",
+  "title": "Piano",
+  "about": "Play the keys, let it play a song, record your own",
+  "name": "Piano",
+  "files": {
+    "main.py": "main.py"
+  }
+}

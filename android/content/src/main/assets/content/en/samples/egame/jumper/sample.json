@@ -1,0 +1,11 @@
+{
+  "order": 11,
+  "icon": "game",
+  "emoji": "🏃",
+  "title": "Jumper",
+  "about": "Run, jump, jump again in the air; how far can you go?",
+  "name": "Jumper",
+  "files": {
+    "main.py": "main.py"
+  }
+}

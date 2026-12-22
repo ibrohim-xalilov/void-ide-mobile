@@ -1,0 +1,11 @@
+{
+  "order": 6,
+  "icon": "game",
+  "emoji": "🍎",
+  "title": "Apple tree",
+  "about": "Tilt the phone to catch the apples; mind the bees",
+  "name": "Apple tree",
+  "files": {
+    "main.py": "main.py"
+  }
+}

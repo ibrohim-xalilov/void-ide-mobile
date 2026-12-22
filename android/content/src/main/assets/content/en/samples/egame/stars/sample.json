@@ -1,0 +1,11 @@
+{
+  "order": 5,
+  "icon": "game",
+  "emoji": "⭐",
+  "title": "Catch the stars",
+  "about": "A basket, falling stars and bombs; three lives",
+  "name": "Catch the stars",
+  "files": {
+    "main.py": "main.py"
+  }
+}

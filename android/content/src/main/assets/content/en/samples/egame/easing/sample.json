@@ -1,0 +1,11 @@
+{
+  "order": 3,
+  "icon": "game",
+  "emoji": "✨",
+  "title": "Every animation",
+  "about": "All the kinds of Ease side by side, with their paths",
+  "name": "Every animation",
+  "files": {
+    "main.py": "main.py"
+  }
+}

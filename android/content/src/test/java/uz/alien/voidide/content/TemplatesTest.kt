@@ -35,6 +35,32 @@ class TemplatesTest {
     }
 
     @Test
+    fun everySampleIsWhole() {
+        for (language in root.listFiles().orEmpty().filter { it.isDirectory }.map { it.name }) {
+            val collections = File(root, "$language/${ContentRepository.SAMPLES}").listFiles().orEmpty().filter { it.isDirectory }
+            for (collection in collections) wholeCollection(collection, "${ContentRepository.SAMPLES}/${collection.name}")
+        }
+    }
+
+    private fun wholeCollection(collection: File, folder: String) {
+        val all = collection.listFiles().orEmpty().filter { it.isDirectory }
+            .map { it to ProjectTemplate.parse(it.name, File(it, ContentRepository.SAMPLE_JSON).readText(), folder) }
+        val about = SampleCollection.parse(collection.name, File(collection, ContentRepository.COLLECTION_JSON).readText(), all.map { it.second })
+        assertTrue("$folder: a title", about.title.isNotBlank())
+        assertTrue("$folder: samples", all.isNotEmpty())
+        assertEquals("orders are unique in $folder", all.size, all.map { it.second.order }.toSet().size)
+        for ((dir, s) in all) {
+            assertTrue("${s.id}: a title", s.title.isNotBlank())
+            assertTrue("${s.id}: what it is", s.about.isNotBlank())
+            assertTrue("${s.id}: starts at main.py, index.html or main.js", s.files.keys.any { it in setOf("main.py", "index.html", "main.js") })
+            for ((path, asset) in s.files) {
+                assertTrue("${s.id}: $asset for $path", File(dir, asset).isFile)
+                assertFalse("${s.id}: $asset starts with a dot", asset.startsWith("."))
+            }
+        }
+    }
+
+    @Test
     fun everyTemplateIsWhole() {
         for (language in root.listFiles().orEmpty().filter { it.isDirectory }.map { it.name }) {
             val all = templates(language)

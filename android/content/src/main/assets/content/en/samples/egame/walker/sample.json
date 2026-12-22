@@ -1,0 +1,11 @@
+{
+  "order": 14,
+  "icon": "game",
+  "emoji": "🚶",
+  "title": "City walk",
+  "about": "People with swinging legs who walk, jump and say hi",
+  "name": "City walk",
+  "files": {
+    "main.py": "main.py"
+  }
+}

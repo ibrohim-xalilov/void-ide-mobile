@@ -1,0 +1,11 @@
+{
+  "order": 12,
+  "icon": "game",
+  "emoji": "🚀",
+  "title": "Space shooter",
+  "about": "Three kinds of enemies, each a class of its own",
+  "name": "Space shooter",
+  "files": {
+    "main.py": "main.py"
+  }
+}

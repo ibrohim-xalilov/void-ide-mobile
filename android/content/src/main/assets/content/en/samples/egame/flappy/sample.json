@@ -1,0 +1,11 @@
+{
+  "order": 8,
+  "icon": "game",
+  "emoji": "🐤",
+  "title": "Flappy bird",
+  "about": "Tap to flap through the pipes; win a medal",
+  "name": "Flappy bird",
+  "files": {
+    "main.py": "main.py"
+  }
+}

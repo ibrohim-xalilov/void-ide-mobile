@@ -1,0 +1,9 @@
+from egame import *
+
+background("#0b1026")
+basket = sprite("🧺", 200, 0, size=70)
+basket.bottom = screen.height - 20
+
+while frame():
+    if touch.down:
+        basket.x = touch.x

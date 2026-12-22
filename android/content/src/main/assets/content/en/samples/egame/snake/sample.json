@@ -1,0 +1,11 @@
+{
+  "order": 9,
+  "icon": "game",
+  "emoji": "🐍",
+  "title": "Snake",
+  "about": "Swipe to turn, eat apples, grow longer",
+  "name": "Snake",
+  "files": {
+    "main.py": "main.py"
+  }
+}

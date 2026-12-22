@@ -29,6 +29,29 @@ class ProjectStoreTest {
     }
 
     @Test
+    fun aSampleOpensAsOneDraftUntilItChanges() {
+        val s = store()
+        val files = mapOf("main.py" to "print(1)\n")
+        val first = s.openSample("egame/stars", "Stars", files)
+        s.write(first, "best.txt", "9")   // the program wrote a file
+        val again = s.openSample("egame/stars", "Stars", files)
+        // The same folder, as the sample came, and not one of the learner's projects
+        assertEquals(first.id, again.id)
+        assertFalse(s.exists(again, "best.txt"))
+        assertEquals("print(1)\n", s.read(again, "main.py"))
+        assertTrue(s.list().isEmpty())
+        // Changed: kept as a project of its own; the next opening is a new draft
+        s.create("Stars")
+        val kept = s.keep(again)
+        assertEquals(null, kept.sample)
+        assertEquals("Stars (2)", kept.name)
+        assertEquals(listOf("Stars", "Stars (2)"), s.list().map { it.name }.sorted())
+        val fresh = s.openSample("egame/stars", "Stars", files)
+        assertTrue(fresh.id != kept.id)
+        assertEquals(2, s.list().size)
+    }
+
+    @Test
     fun foldersWithoutMetadataAreNotProjects() {
         File(tmp.root, "scratch").mkdirs()   // the old single-project folder
         assertTrue(store().list().isEmpty())

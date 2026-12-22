@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -56,10 +57,12 @@ import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.withLink
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import java.io.File
 import uz.alien.voidide.R
 import uz.alien.voidide.editor.core.TokenKind
 import uz.alien.voidide.editor.theme.EditorTheme
 import uz.alien.voidide.runner.CanvasView
+import uz.alien.voidide.runner.EgameView
 import uz.alien.voidide.runner.PythonRunner
 import uz.alien.voidide.runner.PythonRunner.Note
 import uz.alien.voidide.runner.PythonRunner.Stream
@@ -270,11 +273,12 @@ private class ConsoleStyles(theme: EditorTheme) {
 }
 
 /**
- * The program's canvas (canvas.open()). ✕ closes it (its tab goes too); a program still
- * running goes on without drawing.
+ * The program's canvas (canvas.open()), or egame's window ([PythonRunner.CanvasSize.game]).
+ * ✕ closes it (its tab goes too); a program still running goes on without drawing.
  */
 @Composable
 fun CanvasPanel(runner: PythonRunner, size: PythonRunner.CanvasSize, onClose: () -> Unit, modifier: Modifier = Modifier) {
+    if (size.game) return GamePanel(runner, size, onClose, modifier)
     Box(modifier) {
         AndroidView(
             // Its frame rate in the corner in debug builds only: a developer's measure
@@ -288,4 +292,3 @@ fun CanvasPanel(runner: PythonRunner, size: PythonRunner.CanvasSize, onClose: ()
         }
     }
 }
-

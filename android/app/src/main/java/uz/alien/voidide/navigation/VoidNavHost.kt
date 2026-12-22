@@ -35,7 +35,11 @@ fun VoidAppShell(navController: NavHostController = rememberNavController()) {
             WorkspaceRouteScreen(projectId = entry.toRoute<WorkspaceRoute>().projectId, onBack = navController::popBackStack)
         }
         composable<TutorialRoute> { entry ->
-            TutorialScreen(tutorialId = entry.toRoute<TutorialRoute>().tutorialId, onBack = navController::popBackStack)
+            TutorialScreen(
+                tutorialId = entry.toRoute<TutorialRoute>().tutorialId,
+                onBack = navController::popBackStack,
+                onOpenProject = { navController.navigate(WorkspaceRoute(it)) },
+            )
         }
         composable<LicensesRoute> { LicensesScreen(onBack = navController::popBackStack) }
         composable<DesignRoute> {

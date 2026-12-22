@@ -1,0 +1,11 @@
+{
+  "order": 2,
+  "icon": "game",
+  "emoji": "🟡",
+  "title": "Bouncy balls",
+  "about": "Tap to make a ball, drag to throw it; every bounce rings",
+  "name": "Bouncy balls",
+  "files": {
+    "main.py": "main.py"
+  }
+}

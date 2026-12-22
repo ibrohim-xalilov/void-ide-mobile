@@ -1,0 +1,11 @@
+{
+  "order": 10,
+  "icon": "game",
+  "emoji": "🧱",
+  "title": "Bricks",
+  "about": "Break every brick; catch the 🍄 for a bigger paddle",
+  "name": "Bricks",
+  "files": {
+    "main.py": "main.py"
+  }
+}

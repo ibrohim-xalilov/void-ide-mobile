@@ -47,7 +47,7 @@ chaquopy {
         // packages (canvas/__init__.py): extractPackages ignores single-file modules
         // (typing_extensions comes with ty's typeshed). Keep in step with RunnerService.EDITOR_SOURCES.
         extractPackages(
-            "canvas", "aiogram",
+            "canvas", "egame", "aiogram",
             "fastapi", "starlette", "pydantic", "pydantic_core", "pydantic_settings",
             "annotated_doc", "annotated_types", "typing_inspection",
             "sqlalchemy", "uvicorn", "dotenv",

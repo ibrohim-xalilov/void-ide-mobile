@@ -67,10 +67,18 @@
     <!-- Samples -->
     <string name="samples_empty_title">Samples are on their way</string>
     <string name="samples_empty_message">Small programs to run, read and remix: games, bots, web servers.</string>
+    <!-- The sample was changed, so it was saved as the learner's own project, %1$s its name -->
+    <string name="sample_kept">Saved to your projects as “%1$s”</string>
 
     <!-- Learn -->
     <string name="learn_empty_title">Tutorials are on their way</string>
     <string name="learn_empty_message">Short guides that teach just what you need for each platform.</string>
+    <!-- Over a lesson's title in the Learn list: "Lesson 2" -->
+    <string name="learn_lesson_number">Lesson %1$d</string>
+    <!-- Under a step of a lesson: opens the program as it is after that step -->
+    <string name="learn_run">Run the program so far</string>
+    <!-- The name a lesson's program gets when it opens in the editor: lesson title, step ("step3") -->
+    <string name="learn_program_name">%1$s · %2$s</string>
 
     <!-- Workspace -->
 
@@ -166,4 +174,14 @@
     <string name="console_failed">✖ Python didn\'t start</string>
     <string name="duration_ms">%1$d ms</string>
     <string name="duration_s">%1$.2f s</string>
+    <!-- egame's window: full screen and the on-screen pult (keys.left … keys.b) -->
+    <string name="action_fullscreen">Full screen</string>
+    <string name="action_exit_fullscreen">Exit full screen</string>
+    <string name="game_fullscreen_note">The game is on the full screen</string>
+    <string name="game_key_up">Up</string>
+    <string name="game_key_down">Down</string>
+    <string name="game_key_left">Left</string>
+    <string name="game_key_right">Right</string>
+    <string name="game_key_a" translatable="false">A</string>
+    <string name="game_key_b" translatable="false">B</string>
 </resources>

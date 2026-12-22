@@ -58,7 +58,7 @@ fun TabsScreen(
         ) { page ->
             when (tabs[page]) {
                 TopLevel.PROJECTS -> ProjectsScreen(onOpenProject = onOpenProject)
-                TopLevel.SAMPLES -> SamplesScreen()
+                TopLevel.SAMPLES -> SamplesScreen(onOpenProject = onOpenProject)
                 TopLevel.LEARN -> LearnScreen(onOpenTutorial = onOpenTutorial)
                 TopLevel.PROFILE -> ProfileRoute(onOpenDesign = onOpenDesign, onOpenLicenses = onOpenLicenses)
             }
