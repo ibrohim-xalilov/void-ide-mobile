@@ -11,7 +11,7 @@ New in this lesson: **speed and gravity**, **the on-screen buttons**, **"every f
 Ground, and a hero of our own (`figure`, lesson 1):
 
 ```
-from egame import *
+from nanogame import *
 import random
 
 background("#1d2b53")

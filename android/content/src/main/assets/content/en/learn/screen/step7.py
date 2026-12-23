@@ -1,4 +1,4 @@
-from egame import *
+from nanogame import *
 
 background("#87ceeb")
 sun = circle(300, 200, 60, "#ffd700")

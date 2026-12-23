@@ -102,7 +102,7 @@ class PythonRunner(context: Context) {
     }
 
     /**
-     * An open canvas: canvas.open()'s logical size, or egame's window ([game]; its height is the
+     * An open canvas: canvas.open()'s logical size, or nanogame's window ([game]; its height is the
      * window's own), which shows the pult when the program reads keys ([keys]).
      */
     data class CanvasSize(
@@ -110,9 +110,9 @@ class PythonRunner(context: Context) {
         val height: Int,
         val game: Boolean = false,
         val keys: Boolean = false,
-        /** egame: the program reads tilt (the window starts the motion sensor). */
+        /** nanogame: the program reads tilt (the window starts the motion sensor). */
         val tilt: Boolean = false,
-        /** egame: the project folder, where its pictures and sounds are. */
+        /** nanogame: the project folder, where its pictures and sounds are. */
         val dir: String? = null,
     )
 
@@ -274,12 +274,12 @@ class PythonRunner(context: Context) {
         if (gameSink === sink) gameSink = null
     }
 
-    /** egame's window: its events (sounds, vibrations) go to [sink]; attach it with [attachCanvas] too. */
+    /** nanogame's window: its events (sounds, vibrations) go to [sink]; attach it with [attachCanvas] too. */
     fun attachGame(sink: GameSink) = onMain { gameSink = sink }
 
     fun detachGame(sink: GameSink) = onMain { if (gameSink === sink) gameSink = null }
 
-    /** Input from egame's window (one JSON object) to the running program. */
+    /** Input from nanogame's window (one JSON object) to the running program. */
     fun sendGameInput(json: String) = onMain {
         val s = session ?: return@onMain
         if (!_status.value.busy) return@onMain   // a new runner must not start with old input
@@ -521,7 +521,7 @@ class PythonRunner(context: Context) {
 
     companion object {
         private const val DEATH_TIMEOUT_MS = 3_000L
-        /** egame's logical width: x goes from 0 to 400 on every phone. */
+        /** nanogame's logical width: x goes from 0 to 400 on every phone. */
         const val GAME_WIDTH = 400
         /** The program's file name in tracebacks (void_runner.py runs the code under it). */
         const val FILENAME = "main.py"

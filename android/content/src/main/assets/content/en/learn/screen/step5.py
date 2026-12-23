@@ -1,4 +1,4 @@
-from egame import *
+from nanogame import *
 
 background("#87ceeb")
 circle(200, 300, 60, "#ffffff80")

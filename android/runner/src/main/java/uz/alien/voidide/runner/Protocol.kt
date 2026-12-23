@@ -10,7 +10,7 @@ internal object Protocol {
     const val MSG_FRAME_ACK = 5      // arg1 = draw time in µs (-1: not drawn); one per MSG_FRAME
     const val MSG_PRELOAD = 6        // KEY_MODULES: import these while idle, before the run
     const val MSG_RESUME = 7         // KEY_STEP, KEY_BREAKPOINTS: the next step of a paused program
-    const val MSG_GAME_INPUT = 8     // KEY_TEXT: one JSON object for egame (touch, keys, tilt, size...)
+    const val MSG_GAME_INPUT = 8     // KEY_TEXT: one JSON object for nanogame (touch, keys, tilt, size...)
 
     // Runner -> app
     const val MSG_READY = 10         // arg1 = pid, KEY_PY_VERSION, KEY_WARMUP_MS
@@ -22,8 +22,8 @@ internal object Protocol {
     const val MSG_FRAME = 16         // KEY_FRAME: packed draw commands, see python/canvas/__init__.py
     const val MSG_PRELOADED = 17     // KEY_MODULES, KEY_DURATION_MS
     const val MSG_PAUSED = 18        // KEY_TEXT: JSON of the stop (see _Debugger._snapshot in void_runner.py)
-    const val MSG_GAME_OPEN = 19     // egame's window opens; arg1/arg2 = 1 if the program reads keys (the pult) / tilt, KEY_TEXT = project folder
-    const val MSG_GAME_EVENT = 20    // KEY_TEXT: JSON from egame (sound, vibrate, hint...); its frames are MSG_FRAME
+    const val MSG_GAME_OPEN = 19     // nanogame's window opens; arg1/arg2 = 1 if the program reads keys (the pult) / tilt, KEY_TEXT = project folder
+    const val MSG_GAME_EVENT = 20    // KEY_TEXT: JSON from nanogame (sound, vibrate, hint...); its frames are MSG_FRAME
 
     const val KEY_CODE = "code"
     const val KEY_CWD = "cwd"
@@ -48,7 +48,7 @@ internal object Protocol {
      */
     const val FRAME_CREDITS = 1
 
-    /** egame paces itself (60 a second): two frames may be on their way while one is drawn. */
+    /** nanogame paces itself (60 a second): two frames may be on their way while one is drawn. */
     const val GAME_FRAME_CREDITS = 2
 
     /** Binder transactions must stay well under 1 MB. */

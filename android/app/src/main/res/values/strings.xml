@@ -174,7 +174,7 @@
     <string name="console_failed">✖ Python didn\'t start</string>
     <string name="duration_ms">%1$d ms</string>
     <string name="duration_s">%1$.2f s</string>
-    <!-- egame's window: full screen and the on-screen pult (keys.left … keys.b) -->
+    <!-- nanogame's window: full screen and the on-screen pult (keys.left … keys.b) -->
     <string name="action_fullscreen">Full screen</string>
     <string name="action_exit_fullscreen">Exit full screen</string>
     <string name="game_fullscreen_note">The game is on the full screen</string>

@@ -1,4 +1,4 @@
-from egame import *
+from nanogame import *
 
 rect(310, 450, 120, 100, "#c0392b", round=6)                  # a wall, round corners
 rect(310, 470, 30, 60, "#5d4037", outline=3)                  # a door, empty inside

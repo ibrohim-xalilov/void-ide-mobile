@@ -28,12 +28,12 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 /**
- * What egame's window does besides drawing, for one run: sounds (ours, made here; files of the
+ * What nanogame's window does besides drawing, for one run: sounds (ours, made here; files of the
  * project), music, vibration, and the phone's tilt sent to the program. It outlives the window
  * (full screen makes a new one), so a sound or the tilt does not stop when the window changes.
  *
  * [tilt]: the program reads tilt — the motion sensor runs only then. [sendInput] takes the
- * JSON the program gets (see EgameView). Call [release] when the run's window goes.
+ * JSON the program gets (see NanogameView). Call [release] when the run's window goes.
  */
 class GameHost(
     private val context: Context,
@@ -217,7 +217,7 @@ private class Mixer {
 
     private fun start() {
         running = true
-        thread = Thread({ loop() }, "egame-audio").apply { priority = Thread.MAX_PRIORITY; start() }
+        thread = Thread({ loop() }, "nanogame-audio").apply { priority = Thread.MAX_PRIORITY; start() }
     }
 
     private fun loop() {
@@ -268,7 +268,7 @@ private class Mixer {
 }
 
 /**
- * egame's own sounds, made from waves and noise: the same recipes as the desktop prototype's
+ * nanogame's own sounds, made from waves and noise: the same recipes as the desktop prototype's
  * page (Web Audio), so a game sounds alike on both.
  */
 private object Synth {

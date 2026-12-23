@@ -159,7 +159,7 @@ class RunnerService : Service() {
         const val PYTHON_STACK_SIZE = 16L * 1024 * 1024
 
         /** Must match extractPackages in runner/build.gradle.kts. */
-        const val EDITOR_SOURCES = "canvas,egame,aiogram,fastapi,starlette,pydantic,pydantic_core,pydantic_settings," +
+        const val EDITOR_SOURCES = "canvas,nanogame,aiogram,fastapi,starlette,pydantic,pydantic_core,pydantic_settings," +
             "annotated_doc,annotated_types,typing_inspection,sqlalchemy,uvicorn,dotenv"
     }
 }
@@ -192,12 +192,12 @@ class PyBridge internal constructor(
     }
 
     /**
-     * egame's window opens; [keys]: the program reads keys, so the window shows the pult;
+     * nanogame's window opens; [keys]: the program reads keys, so the window shows the pult;
      * [tilt]: it reads tilt, so the window starts the motion sensor; [dir]: the project folder
      * (pictures and sounds by name come from there).
      */
     fun gameOpen(keys: Boolean, tilt: Boolean, dir: String) {
-        // egame keeps its own 60 frames a second: it may build a frame while the app still
+        // nanogame keeps its own 60 frames a second: it may build a frame while the app still
         // draws the last two (canvas.open() is paced by drawing, one frame ahead)
         frameCredits.release(Protocol.GAME_FRAME_CREDITS - Protocol.FRAME_CREDITS)
         send(Message.obtain(null, Protocol.MSG_GAME_OPEN, if (keys) 1 else 0, if (tilt) 1 else 0).apply {
@@ -205,7 +205,7 @@ class PyBridge internal constructor(
         })
     }
 
-    /** One event from egame (a sound, a vibration, a hint), as JSON. */
+    /** One event from nanogame (a sound, a vibration, a hint), as JSON. */
     fun gameEvent(json: String) {
         send(Message.obtain(null, Protocol.MSG_GAME_EVENT).apply {
             data = Bundle().apply { putString(Protocol.KEY_TEXT, json) }

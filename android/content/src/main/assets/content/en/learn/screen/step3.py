@@ -1,4 +1,4 @@
-from egame import *
+from nanogame import *
 
 ball = circle(0, 0, 30, "#ff0000")
 ball.left = 0

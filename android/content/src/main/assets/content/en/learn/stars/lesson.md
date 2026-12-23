@@ -11,7 +11,7 @@ New in this lesson: movement, your finger, things that touch, points.
 Only a picture, as in lesson 1:
 
 ```
-from egame import *
+from nanogame import *
 
 background("#0b1026")
 basket = sprite("🧺", 200, 0, size=70)
@@ -90,7 +90,7 @@ And add **inside** the loop:
 
 ## Step 5. Catch the star
 
-At the top, under `from egame import *`: `import random`. Inside the loop:
+At the top, under `from nanogame import *`: `import random`. Inside the loop:
 
 ```
     if star.touches(basket):

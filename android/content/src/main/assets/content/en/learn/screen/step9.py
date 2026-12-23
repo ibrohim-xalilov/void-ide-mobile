@@ -1,4 +1,4 @@
-from egame import *
+from nanogame import *
 
 background("#87ceeb")
 grass = rect(200, 0, 400, 300, "#3cb043")

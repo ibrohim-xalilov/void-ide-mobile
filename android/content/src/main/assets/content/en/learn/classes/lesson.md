@@ -16,7 +16,7 @@ The idea: **each thing runs itself.** For that we make a **mould** for the thing
 ## Step 2. The first class: a frog
 
 ```
-from egame import *
+from nanogame import *
 import math
 import random
 

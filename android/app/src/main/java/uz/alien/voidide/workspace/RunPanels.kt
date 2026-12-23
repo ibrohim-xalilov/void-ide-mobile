@@ -62,7 +62,7 @@ import uz.alien.voidide.R
 import uz.alien.voidide.editor.core.TokenKind
 import uz.alien.voidide.editor.theme.EditorTheme
 import uz.alien.voidide.runner.CanvasView
-import uz.alien.voidide.runner.EgameView
+import uz.alien.voidide.runner.NanogameView
 import uz.alien.voidide.runner.PythonRunner
 import uz.alien.voidide.runner.PythonRunner.Note
 import uz.alien.voidide.runner.PythonRunner.Stream
@@ -273,7 +273,7 @@ private class ConsoleStyles(theme: EditorTheme) {
 }
 
 /**
- * The program's canvas (canvas.open()), or egame's window ([PythonRunner.CanvasSize.game]).
+ * The program's canvas (canvas.open()), or nanogame's window ([PythonRunner.CanvasSize.game]).
  * ✕ closes it (its tab goes too); a program still running goes on without drawing.
  */
 @Composable

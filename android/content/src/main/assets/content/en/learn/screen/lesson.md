@@ -7,7 +7,7 @@ Before a game, the screen: where things go, what shapes and colors they can be, 
 ## Step 1. The screen is a grid
 
 ```
-from egame import *
+from nanogame import *
 
 circle(200, 300, 50, "#ffcc00")
 ```

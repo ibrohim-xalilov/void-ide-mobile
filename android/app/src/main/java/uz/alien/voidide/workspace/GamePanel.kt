@@ -65,19 +65,19 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import org.json.JSONObject
 import uz.alien.voidide.R
-import uz.alien.voidide.runner.EgameView
+import uz.alien.voidide.runner.NanogameView
 import uz.alien.voidide.runner.GameHost
 import uz.alien.voidide.runner.PythonRunner
 import uz.alien.voidide.ui.theme.Spacing
 import java.io.File
 
 /*
- * egame's window in the workspace (the canvas tab): the game, the pult under it when the
+ * nanogame's window in the workspace (the canvas tab): the game, the pult under it when the
  * program reads keys, and Full screen (remembered: the next game opens on the full screen too,
  * so its size does not change while it plays).
  */
 
-private const val PREFS = "egame"
+private const val PREFS = "nanogame"
 private const val KEY_FULLSCREEN = "fullscreen"
 
 @Composable
@@ -127,7 +127,7 @@ private fun GameSurface(runner: PythonRunner, size: PythonRunner.CanvasSize, mod
     Column(modifier) {
         key(size) {
             AndroidView(
-                factory = { context -> EgameView(context, size.dir?.let(::File), runner::sendGameInput).also(runner::attachCanvas) },
+                factory = { context -> NanogameView(context, size.dir?.let(::File), runner::sendGameInput).also(runner::attachCanvas) },
                 onRelease = runner::detachCanvas,
                 modifier = Modifier.weight(1f).fillMaxWidth().clipToBounds(),
             )

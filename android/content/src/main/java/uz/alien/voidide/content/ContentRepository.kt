@@ -13,7 +13,7 @@ class ContentRepository(private val assets: AssetManager, private val language: 
 
     /**
      * The samples: finished programs to open, run and change (Samples tab), in collections
-     * (egame's games, ...). A collection is `content/<language>/samples/<collection>/` with its
+     * (nanogame's games, ...). A collection is `content/<language>/samples/<collection>/` with its
      * collection.json; each sample a project template in its own folder there, with sample.json.
      */
     fun sampleCollections(): List<SampleCollection> {

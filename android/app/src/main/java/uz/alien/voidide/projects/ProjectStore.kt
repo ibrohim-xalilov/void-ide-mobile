@@ -27,7 +27,7 @@ class ProjectStore(private val root: File) {
         val dir: File,
         val createdAt: Long,
         val openedAt: Long,
-        /** The sample this is an unchanged draft of ("egame/stars"), or null: the learner's own. */
+        /** The sample this is an unchanged draft of ("nanogame/stars"), or null: the learner's own. */
         val sample: String? = null,
     )
 

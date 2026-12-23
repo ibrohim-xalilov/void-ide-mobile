@@ -32,9 +32,9 @@ class ProjectStoreTest {
     fun aSampleOpensAsOneDraftUntilItChanges() {
         val s = store()
         val files = mapOf("main.py" to "print(1)\n")
-        val first = s.openSample("egame/stars", "Stars", files)
+        val first = s.openSample("nanogame/stars", "Stars", files)
         s.write(first, "best.txt", "9")   // the program wrote a file
-        val again = s.openSample("egame/stars", "Stars", files)
+        val again = s.openSample("nanogame/stars", "Stars", files)
         // The same folder, as the sample came, and not one of the learner's projects
         assertEquals(first.id, again.id)
         assertFalse(s.exists(again, "best.txt"))
@@ -46,7 +46,7 @@ class ProjectStoreTest {
         assertEquals(null, kept.sample)
         assertEquals("Stars (2)", kept.name)
         assertEquals(listOf("Stars", "Stars (2)"), s.list().map { it.name }.sorted())
-        val fresh = s.openSample("egame/stars", "Stars", files)
+        val fresh = s.openSample("nanogame/stars", "Stars", files)
         assertTrue(fresh.id != kept.id)
         assertEquals(2, s.list().size)
     }

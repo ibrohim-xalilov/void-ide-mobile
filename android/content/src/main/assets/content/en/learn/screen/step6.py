@@ -1,4 +1,4 @@
-from egame import *
+from nanogame import *
 
 background("#87ceeb")
 hill = circle(120, screen.height, 260, "#3cb043")
