@@ -10,3 +10,4 @@ clean URLs (`/privacy` serves `privacy.html`); on another static host, `/privacy
 - `privacy.html`: the privacy policy. Keep it true to what the app does: change it, and its date,
   when the app starts to use a new permission or to send anything anywhere.
 - `style.css`, `icon.svg`
+- `img/`: four of the store screenshots, made smaller

@@ -46,6 +46,9 @@ h2 { font-size: 22px; margin: 40px 0 8px; }
 
 .cursor { color: var(--brand); }
 
+.shots { display: flex; gap: 14px; margin-top: 36px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity; }
+.shots img { width: 220px; height: auto; flex: none; border-radius: 20px; scroll-snap-align: start; }
+
 .features { list-style: none; padding: 0; margin: 32px 0 0; display: grid; gap: 12px; }
 .features li {
   background: var(--card);

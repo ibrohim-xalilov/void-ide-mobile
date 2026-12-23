@@ -16,7 +16,7 @@
   </header>
 
   <h1>Privacy policy</h1>
-  <p class="lead">Last updated: 29 November 2026</p>
+  <p class="lead">Last updated: 23 December 2026</p>
 
   <p>Void IDE is a code editor for Android: you write programs and run them on your phone. This policy explains what happens to your information when you use it.</p>
 
@@ -29,16 +29,20 @@
     <li>A project's <code>.env</code> file, if you fill it in: for example a Telegram bot token you enter when you start a bot project. It is used only to run your own program.</li>
     <li>Your settings, such as the theme and the editor's text size.</li>
   </ul>
-  <p>All of this is kept in the app's private storage on your phone. Uninstalling the app deletes it.</p>
+  <p>All of this is kept in the app's private storage on your phone, and is left out of Android's backups. Uninstalling the app deletes it.</p>
 
   <h2>When the internet is used</h2>
-  <p>The app itself does not connect to any server of ours. The programs <b>you</b> write and run may use the internet: a Telegram bot connects to Telegram, a program may download a web page, a web server you write opens in the app's own browser. Those connections are made by your program, to the services it chooses, and those services' own policies apply to them. Writing code, completions, error checking and formatting all work offline.</p>
+  <p>The app itself does not connect to any server of ours. To offer updates, it asks the Google Play app on your phone whether a newer version is available; Google handles that request under its own privacy policy, and we receive nothing from it.</p>
+  <p>The programs <b>you</b> write and run may use the internet: a Telegram bot connects to Telegram, a program may download a web page, a page you make may load a library, a web server you write opens in the app's own browser. Those connections are made by your program, to the services it chooses, and those services' own policies apply to them. Writing code, completions, error checking and formatting all work offline.</p>
 
   <h2>Permissions</h2>
   <ul>
     <li><b>Internet</b>: so that your programs can use the network.</li>
-    <li><b>Notifications</b>: so that a program you start that keeps running, such as a bot, can show that it is running. On Android 13 and later this needs your permission, and you can turn it off at any time.</li>
+    <li><b>Vibration</b>: so that a game you write or run can make the phone vibrate.</li>
+    <li><b>Notifications</b>: meant for showing that a program you started, such as a bot, is still running. The app does not ask for this permission or show notifications yet. When it does, Android 13 and later will ask you first, and you can turn it off at any time.</li>
   </ul>
+
+  <p>A game can also read how the phone is tilted, to be played by tilting. This needs no permission, is used only while the game runs, and is not stored or sent by the app.</p>
 
   <h2>Children</h2>
   <p>Void IDE is not directed at children under 13.</p>
